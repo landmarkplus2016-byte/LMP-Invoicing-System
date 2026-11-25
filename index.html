@@ -58,6 +58,10 @@
           <span class="nav-icon">&#129517;</span>
           <span class="nav-label">TSR Planner</span>
         </button>
+        <button class="nav-item" role="tab" aria-selected="false" data-tab="tsrrecv">
+          <span class="nav-icon">&#128229;</span>
+          <span class="nav-label">TSR Receiving</span>
+        </button>
         <button class="nav-item" role="tab" aria-selected="false" data-tab="contractor">
           <span class="nav-icon">&#128209;</span>
           <span class="nav-label">Contractor Invoices</span>
@@ -563,6 +567,117 @@
             <div id="tnp-planned-wrap"></div>
             <div id="tnp-stays-wrap"></div>
             <div id="tnp-over-wrap"></div>
+          </section>
+
+        </main>
+      </div>
+
+      <!-- ================================================================
+           TAB: TSR Receiving (tsr-receiving-app.js)
+           ================================================================ -->
+      <div id="panel-tsrrecv" class="tab-panel" style="display:none">
+        <main class="tsr-main">
+
+          <div id="tsrr-error" role="alert" class="con-error-msg" style="display:none"></div>
+
+          <details class="tso-details tsp-howto" open>
+            <summary><span class="tso-sum-title">How to use TSR Receiving</span></summary>
+            <ol class="tsp-steps">
+              <li><strong>Load the files</strong> &mdash; the <em>TSR as sent</em> (the .xlsb you sent to VF), the <em>TSR with VF feedback</em>
+                (the file VF sent back, feedback in the red columns), and the tracking: the <em>old Task Tracking</em> file and/or the
+                <em>tracking system export(s)</em> (Radio &amp; TX / FA &amp; PTN &rsaquo; Excel &rsaquo; Download). Load both trackings when the
+                submission has tasks in each. &#9889; Load My Files fills the old tracking and the TSR file (= the feedback file).</li>
+              <li><strong>Check</strong> TSR # and Submission # (the newest submission with feedback is picked), then <strong>Compare</strong>.</li>
+              <li><strong>Read the results</strong> &mdash; FAC / TOC = accepted (PO Status &rarr; Received); REJ = back to be resubmitted once fixed
+                (PO Status &rarr; REJ + VF's comment); PAC = handle by hand. Any Qty, Line Item or Distance VF changed goes into the tracking.</li>
+              <li><strong>Download</strong> the <em>Feedback Report</em> (its <em>Old Tracking Updates</em> sheet = what to change in the Excel), the
+                <em>System Upload File</em> (upload it in the tracking system: Excel &rsaquo; <em>TSR feedback upload</em>) and the
+                <em>Receiving Template</em> at VF's accepted quantities.</li>
+            </ol>
+          </details>
+
+          <section class="card">
+            <h2>Upload Files</h2>
+            <div class="file-cards tso-file-cards">
+              <div id="tsrr-card-sent" class="file-card">
+                <div class="file-icon">&#128228;</div>
+                <div class="file-label">TSR as sent (.xlsb)</div>
+                <button id="tsrr-btn-sent" class="btn-secondary">Browse File</button>
+                <input type="file" id="tsrr-input-sent" accept=".xlsb,.xlsx" style="display:none" />
+                <span id="tsrr-sent-filename" class="filename-display">No file selected</span>
+                <div class="file-progress" id="tsrr-sent-progress"></div>
+              </div>
+              <div id="tsrr-card-fb" class="file-card">
+                <div class="file-icon">&#128229;</div>
+                <div class="file-label">TSR with VF feedback (.xlsb)</div>
+                <button id="tsrr-btn-fb" class="btn-secondary">Browse File</button>
+                <input type="file" id="tsrr-input-fb" accept=".xlsb,.xlsx" style="display:none" />
+                <span id="tsrr-fb-filename" class="filename-display">No file selected</span>
+                <div class="file-progress" id="tsrr-fb-progress"></div>
+              </div>
+              <div id="tsrr-card-track" class="file-card">
+                <div class="file-icon">&#128193;</div>
+                <div class="file-label">Old Task Tracking (.xlsm)</div>
+                <button id="tsrr-btn-track" class="btn-secondary">Browse File</button>
+                <input type="file" id="tsrr-input-track" accept=".xlsm,.xlsx" style="display:none" />
+                <span id="tsrr-track-filename" class="filename-display">No file selected</span>
+                <div class="file-progress" id="tsrr-track-progress"></div>
+              </div>
+              <div id="tsrr-card-sys" class="file-card">
+                <div class="file-icon">&#128202;</div>
+                <div class="file-label">Tracking system export(s) (.xlsx)</div>
+                <button id="tsrr-btn-sys" class="btn-secondary">Browse Files</button>
+                <button id="tsrr-btn-sys-clear" class="btn-secondary" title="Remove the system exports">Clear</button>
+                <input type="file" id="tsrr-input-sys" accept=".xlsx" multiple style="display:none" />
+                <span id="tsrr-sys-filename" class="filename-display">No file selected</span>
+                <div class="file-progress" id="tsrr-sys-progress"></div>
+              </div>
+            </div>
+
+            <div class="acc-controls tsp-controls">
+              <div class="acc-control">
+                <label for="tsrr-tsrno">TSR #</label>
+                <input type="text" id="tsrr-tsrno" class="acc-input tsp-input-sm" placeholder="from TSR file" />
+              </div>
+              <div class="acc-control">
+                <label for="tsrr-sub">Submission #</label>
+                <input type="number" id="tsrr-sub" class="acc-input tsp-input-sm" min="1" placeholder="with feedback" />
+              </div>
+              <div class="acc-control">
+                <label for="tsrr-po">PO# (receiving file)</label>
+                <input type="text" id="tsrr-po" class="acc-input" placeholder="e.g. 3006420072" />
+              </div>
+              <button id="tsrr-btn-run" class="btn-primary" disabled>&#128229;&nbsp; Compare</button>
+            </div>
+            <p class="tso-amount-hint"><span id="tsrr-hint"></span></p>
+
+            <p class="card-hint" style="margin-top:0.75rem;">
+              Each feedback row is matched to its tracking task by the <strong>TSR Sub#</strong> tag (e.g. <em>1326 sub-2</em>) + Site ID + Line Item,
+              in the old tracking and the system together &mdash; nothing is written into the TSR file. VF's values always win: the tracking takes
+              VF's Qty, Line Item and Distance. Rows tagged with the submission in both trackings are flagged and not updated.
+            </p>
+          </section>
+
+          <div id="tsrr-loading" class="con-loading-wrap" style="display:none">
+            <div class="spinner"></div>
+            <p>Comparing&hellip;</p>
+          </div>
+
+          <section id="tsrr-results" class="card" style="display:none">
+            <div class="tso-results-head">
+              <h2>VF Feedback</h2>
+              <div class="tso-actions">
+                <button id="tsrr-btn-report" class="btn btn-success" disabled title="Every change, the old-tracking updates, REJ, PAC, not matched">&#8659; Feedback Report</button>
+                <button id="tsrr-btn-system" class="btn btn-success" disabled title="For the tracking system: Excel &rsaquo; TSR feedback upload">&#8659; System Upload File</button>
+                <button id="tsrr-btn-recv" class="btn btn-success" disabled title="Receiving template at VF's accepted quantities">&#8659; Receiving Template</button>
+              </div>
+            </div>
+            <p id="tsrr-export-status" class="con-export-status"></p>
+            <div id="tsrr-col-info" class="acc-col-info"></div>
+            <div id="tsrr-summary"></div>
+            <div id="tsrr-updates-wrap"></div>
+            <div id="tsrr-vf-wrap"></div>
+            <div id="tsrr-unmatched-wrap"></div>
           </section>
 
         </main>
@@ -1237,6 +1352,7 @@
   <script src="tsr-core.js"></script>
   <script src="tsr-planner-app.js"></script>
   <script src="tsr-newpo-app.js"></script>
+  <script src="tsr-receiving-app.js"></script>
   <script src="contractor-deductions.js"></script>
   <script src="contractor-app.js"></script>
   <script src="finance-app.js"></script>
@@ -1256,6 +1372,7 @@
         tsrval:     'TSR Sub Validation',
         tsrorder:   'TSR Sub Order',
         tsrplan:    'TSR Planner',
+        tsrrecv:    'TSR Receiving',
         contractor: 'Contractor Invoices',
         finance:    'Finance Sheet',
         acccheck:   'Acceptance Check',

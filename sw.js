@@ -4,7 +4,7 @@
 // CDN libraries (SheetJS, ExcelJS) are NOT cached — pulled fresh each session.
 // =============================================================================
 
-const CACHE = 'lmp-invoicing-v56';
+const CACHE = 'lmp-invoicing-v57';
 const FILES = [
   './',
   './index.html',
@@ -15,6 +15,7 @@ const FILES = [
   './tsr-core.js',
   './tsr-planner-app.js',
   './tsr-newpo-app.js',
+  './tsr-receiving-app.js',
   './file-sources.js',
   './contractor-deductions.js',
   './contractor-app.js',
