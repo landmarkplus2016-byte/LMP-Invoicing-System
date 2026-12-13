@@ -121,14 +121,62 @@ const state = {};                    // id → { handle, status, note }
 let _tsrList = [];                   // [{ path, handle, dirHandle, dirPath, mtime }]
 let _tsrSelected = '';
 
+// Every disk / permission call gets a time limit. In the installed app window
+// Chrome can leave requestPermission() pending with no visible prompt, and a
+// file that Dropbox is still syncing (or replacing after a conflicted copy, or
+// downloading because it is online-only) can leave getFile() / arrayBuffer()
+// unanswered — either froze Load My Files for good (button greyed, nothing
+// loads). Same fix as the TFC app's My Files.
+const PERMISSION_TIMEOUT_MS = 15000;   // Chrome's Allow prompt
+const OPEN_TIMEOUT_MS       = 20000;   // handle.getFile()
+const READ_TIMEOUT_MS       = 60000;   // reading the bytes (5 MB tracking file)
+const FOLDER_TIMEOUT_MS     = 90000;   // walking a folder
+function withTimeout(promise, ms, what) {
+  let t;
+  const limit = new Promise((_, rej) => { t = setTimeout(() => {
+    const e = new Error(what + ' did not answer in ' + Math.round(ms / 1000) + ' s');
+    e.name = 'TimeoutError'; rej(e);
+  }, ms); });
+  return Promise.race([promise, limit]).finally(() => clearTimeout(t));
+}
+
 async function ensurePermission(handle, ask) {
   const opts = { mode: 'read' };
   try {
-    if ((await handle.queryPermission(opts)) === 'granted') return 'granted';
+    if ((await withTimeout(handle.queryPermission(opts), 5000, 'queryPermission')) === 'granted') return 'granted';
     if (!ask) return 'prompt';
-    return (await handle.requestPermission(opts)) === 'granted' ? 'granted' : 'denied';
+    const r = await withTimeout(handle.requestPermission(opts), PERMISSION_TIMEOUT_MS, 'requestPermission');
+    return r === 'granted' ? 'granted' : 'denied';
   } catch (e) {
+    if (e && e.name === 'TimeoutError') return 'timeout';
     return e && e.name === 'SecurityError' ? 'needs-click' : 'error';
+  }
+}
+
+// A saved handle points at a path. When Dropbox resolves a conflict it may
+// delete / rename / re-create the file at that path, so the handle can go
+// stale or the file can be mid-write when we read it.
+function readErrorText(e) {
+  const n = e && e.name;
+  if (n === 'NotFoundError' || n === 'InvalidStateError' || n === 'TypeMismatchError')
+    return 'not found at its saved place — moved, renamed or replaced (e.g. a Dropbox "conflicted copy")? Click Change and pick it again';
+  if (n === 'NotReadableError')
+    return 'could not be read — locked, changed while reading, or Dropbox is still syncing it. Wait for Dropbox to finish, then Load again';
+  if (n === 'TimeoutError')
+    return 'no answer from the disk (' + e.message + ') — Dropbox may still be syncing / downloading it (online-only?). Wait for the Dropbox tick, then Load again, or click Change';
+  if (n === 'NotAllowedError' || n === 'SecurityError')
+    return 'access not allowed — click Change and pick it again';
+  return (e && e.message) || String(e);
+}
+async function openFile(handle) {
+  const file = await withTimeout(handle.getFile(), OPEN_TIMEOUT_MS, 'Opening ' + handle.name);
+  registerFile(file);
+  try {
+    const buf = await withTimeout(file.arrayBuffer(), READ_TIMEOUT_MS, 'Reading ' + handle.name);
+    return { file, buf };
+  } catch (e) {
+    _buffers.delete(fileKey(file));          // never hand a hung / failed read to a tab
+    throw e;
   }
 }
 
@@ -226,15 +274,30 @@ async function loadAll() {
   try {
     // 1. permissions (one browser prompt per source the first time in a session)
     const blocked = [];
+    let timedOut = false;
     for (const s of set) {
-      const p = await ensurePermission(state[s.id].handle, true);
-      state[s.id].status = p === 'granted' ? 'saved' : 'blocked';
-      state[s.id].note = p === 'granted' ? '' : (p === 'needs-click' ? 'click Load again to allow' : 'access not allowed');
+      const st = state[s.id];
+      if (timedOut) {          // don't wait 15 s per source once Chrome has stopped answering
+        const q = await ensurePermission(st.handle, false);
+        if (q === 'granted') { st.status = 'saved'; st.note = ''; continue; }
+        st.status = 'blocked'; st.note = 'Chrome did not ask for access — click Change and pick it again';
+        blocked.push(s.label); render(); continue;
+      }
+      setStatus('Waiting for Chrome\'s OK to read "' + st.handle.name + '" — choose Allow in the prompt…');
+      const p = await ensurePermission(st.handle, true);
+      if (p === 'timeout') timedOut = true;
+      st.status = p === 'granted' ? 'saved' : 'blocked';
+      st.note = p === 'granted' ? '' :
+                p === 'needs-click' ? 'click Load again to allow' :
+                p === 'timeout' ? 'Chrome did not ask for access — click Change and pick it again' :
+                'access not allowed';
       if (p !== 'granted') blocked.push(s.label);
+      render();
     }
-    render();
     if (blocked.length && blocked.length === set.length) {
-      setStatus('Chrome needs your OK to read: ' + blocked.join(', ') + '. Click Load My Files again and choose Allow.');
+      setStatus(timedOut
+        ? 'Chrome did not show its permission prompt. Click Change on each row and pick the same file / folder again — that gives access for this session — then click Load My Files.'
+        : 'Chrome needs your OK to read: ' + blocked.join(', ') + '. Click Load My Files again and choose Allow.');
       return;
     }
 
@@ -247,9 +310,7 @@ async function loadAll() {
       try {
         if (s.kind === 'file') {
           setStatus('Reading ' + st.handle.name + '…');
-          const file = await st.handle.getFile();
-          registerFile(file);
-          const buf = await file.arrayBuffer();           // read once, now
+          const { file, buf } = await openFile(st.handle);  // read once, now
           const chk = await missingSheets(file, s.sheets, buf);
           if (chk.missing.length) { st.status = 'error'; st.note = wrongFileText(file, s.sheets, chk); render(); continue; }
           for (const id of s.inputs) { setInputFile(id, file); await pause(30); }
@@ -257,25 +318,24 @@ async function loadAll() {
           log.push(file.name);
         } else if (s.id === 'mails') {
           setStatus('Reading mails folder ' + st.handle.name + '…');
-          const files = await folderFiles(st.handle, st.handle.name, 3);
+          const files = await withTimeout(folderFiles(st.handle, st.handle.name, 3), FOLDER_TIMEOUT_MS, 'Mails folder ' + st.handle.name);
           for (const id of s.folderInputs) { setInputFolder(id, files); await pause(30); }
           st.note = files.length + ' files';
           log.push(st.handle.name + ' (' + files.length + ' files)');
         } else if (s.id === 'tsrroot') {
           setStatus('Looking for TSR files in ' + st.handle.name + '…');
-          _tsrList = await scanTsr(st.handle);
+          _tsrList = await withTimeout(scanTsr(st.handle), FOLDER_TIMEOUT_MS, 'TSR folder ' + st.handle.name);
           renderTsrSelect();
           const pick = _tsrList.find(t => t.path === _tsrSelected) || _tsrList[0];
           if (!pick) { st.note = 'no .xlsb file found'; continue; }
-          const file = await pick.handle.getFile();
-          registerFile(file);
-          const buf = await file.arrayBuffer();
+          setStatus('Reading ' + pick.path + '…');
+          const { file, buf } = await openFile(pick.handle);
           const chk = await missingSheets(file, TSR_SHEETS, buf);
           if (chk.missing.length) { st.status = 'error'; st.note = wrongFileText(file, TSR_SHEETS, chk) + ' (or choose another TSR file below)'; render(); continue; }
           for (const id of TSR_INPUTS) { setInputFile(id, file); await pause(30); }
           // its Sub folder's numbered mail folders → TSR Sub Validation
           const subName = pick.dirPath.split('/').pop() || st.handle.name;
-          const subFiles = await folderFiles(pick.dirHandle, subName, 2, n => /^\d+$/.test(n.trim()));
+          const subFiles = await withTimeout(folderFiles(pick.dirHandle, subName, 2, n => /^\d+$/.test(n.trim())), FOLDER_TIMEOUT_MS, 'TSR mail folders');
           if (subFiles.length) for (const id of TSR_FOLDER_IN) setInputFolder(id, subFiles);
           st.note = pick.path + (subFiles.length ? ' + ' + new Set(subFiles.map(f => f.webkitRelativePath.split('/')[1])).size + ' mail folders' : '');
           log.push(pick.path);
@@ -284,7 +344,7 @@ async function loadAll() {
         done++;
       } catch (e) {
         st.status = 'error';
-        st.note = e && e.name === 'NotFoundError' ? 'not found — moved or renamed? Set it again' : (e.message || String(e));
+        st.note = readErrorText(e);
       }
       render();
     }
@@ -313,8 +373,8 @@ async function pick(id) {
     }
     if (s.kind === 'file' && s.sheets) {
       setStatus('Checking ' + handle.name + '…');
-      const file = await handle.getFile();
-      const chk = await missingSheets(file, s.sheets);
+      const { file, buf } = await openFile(handle);
+      const chk = await missingSheets(file, s.sheets, buf);
       if (chk.missing.length) {
         const msg = wrongFileText(file, s.sheets, chk).replace('Click Change and pick the right file.', 'Not saved — pick ' + s.hint + '.');
         if (state[id]) state[id].note = msg;
@@ -326,10 +386,10 @@ async function pick(id) {
     await idbSet('h:' + id, handle);
     state[id] = { handle, status: 'saved', note: 'set — load to read it' };
     setStatus('✔ ' + s.label + ' set to ' + handle.name + '.');
-    if (id === 'tsrroot') { _tsrList = await scanTsr(handle); renderTsrSelect(); }
+    if (id === 'tsrroot') { _tsrList = await withTimeout(scanTsr(handle), FOLDER_TIMEOUT_MS, 'TSR folder ' + handle.name); renderTsrSelect(); }
     render();
   } catch (e) {
-    if (e && e.name !== 'AbortError') setStatus('Could not set ' + s.label + ': ' + e.message);
+    if (e && e.name !== 'AbortError') setStatus('Could not set ' + s.label + ': ' + readErrorText(e));
   }
 }
 async function clear(id) {
