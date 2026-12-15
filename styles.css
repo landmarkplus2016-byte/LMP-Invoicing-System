@@ -2059,3 +2059,10 @@ details.tsrval-folder-section {
 .con-ded-cat { display: inline-flex; align-items: center; gap: 0.3rem; cursor: pointer; white-space: nowrap; }
 .con-ded-note { font-size: 0.8rem; color: #4b5563; }
 .con-ded-flag { background: #fff3a3; color: #7a5b00; padding: 0 0.3rem; border-radius: 3px; font-weight: 600; }
+
+/* ---------- FAC Check ---------- */
+.fac-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.75rem 0; }
+.fac-actions .acc-chips { flex: 1 1 auto; margin: 0; }
+.fac-na { color: #a0aec0; font-style: italic; }
+.fac-badge-missing { background: #e2e8f0; color: #2d3748; }
+#fac-card-mails .acc-link-btn { margin-top: 0.25rem; }

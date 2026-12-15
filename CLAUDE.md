@@ -27,6 +27,8 @@ All logic lives in the files below, loaded by `index.html` as plain `<script>` t
 | `contractor-app.js` | Contractor Invoices — four sub-tabs (2026 Tasks, Pre-2026 Tasks, TX-RX Tasks, POC Invoices), generates one styled XLSX per contractor |
 | `finance-app.js` | Finance Sheet — two sub-tabs (TX-RF Track, POC Tracking), filters by invoice numbers, exports styled XLSX |
 | `acceptance-check-app.js` | Acceptance Check — compares tracking line items for one week + area against the acceptance sheet (`Total` tab) and lists mismatches |
+| `fac-core.js` | FAC Check logic (`window.FACCore`, also `module.exports` for Node tests): mail body → FAC rows, sheet readers, comparison, system-file fill, report sheets |
+| `fac-check-app.js` | FAC Check tab UI (IDs `fac-*`) |
 | `styles.css` | All styling for all six tabs, sub-tab bars, and shared components |
 | `sw.js` | Service worker — caches app shell for offline use |
 
@@ -639,6 +641,20 @@ Both files are parsed as soon as they load (`_trk` / `_acc`), so the **week pick
 
 Results show the tracking Excel row number for every issue so it can be corrected in the master tracking. Matched rows are hidden unless "Show matched rows" is ticked.
 
+## FAC Check (`fac-core.js` + `fac-check-app.js`, IDs `fac-*`)
+
+Checks that every FAC the acceptance team mails is recorded everywhere. Added 15 Dec 2026.
+
+**Inputs:** FAC mails (folder or files: `.msg`, `.eml`, `.htm`; My Files source `facmails`, e.g. Desktop › Acceptance Tasks), Task Tracking (`Invoicing Track`, source `tracking`), POC3 Tracking (`BH Sites-Invoice Tracking.xlsm` › `POC3 Tracking`, source `poc`), and optional tracking-system **"My columns" files downloaded as Acceptance** (Radio-TX / ATN / FA). Optional "Mails from" date.
+
+**Mail reading:** `.msg` via msgreader (esm.sh, class unwrapped from `.default` if needed). These mails have **no HTML part, only compressed RTF**: `decompressRtf` (LZFu) → `rtfToHtml` (de-encapsulates `\fromhtml`: `\*\htmltag` text kept, `\htmlrtf` text dropped, `\'hh` decoded with `\ansicpg`). `.eml`: the text/html part (base64 / quoted-printable). `factsFromDocument` walks `p` + top-level `table` in order: a quoted `Sent: <weekday>, <Month d, yyyy>` line sets the date of the tables after it; tables before the first one get the mail's own date (clientSubmitTime). Header row needs Site + a Status column; colspan cells are repeated; a header with the Site title missing (`Face | Action | …`) reads column 1 as Site; a header-less table continues the previous layout when it has the same width. Region lines (Delta / Cairo / Upper …) become Area. `facList` keeps Acceptance Status = FAC, one per site + face + action, first mailed date kept, other dates listed.
+
+**Matching** (`candidates`): site key (`siteKey`, digits lose leading zeros) on Logical or Physical Site; with a face: same facing or the pair reversed, else rows whose Facing is blank (NA / None / -), else "Not found: site is there with facing …". Mail item code (`TX05`, `RF03` — only the `AB12 -` form) narrows the rows; no row with that code → note "Mail says RF03, sheet has RF02". Cancelled rows (Status or Status CHK) are ignored. System rows created after the mail date (ID `XXXX-yymmddhhmmss-n`, `idDate`) are ignored: a newer task at the same site.
+
+**Verdict per sheet** (`verdict`): `notfac` (no row FAC) · `partial` (FAC, but Done line items still blank, or FAC rows with no FAC Date) · `details` (FAC, Task Tracking row missing Certificate # or Acceptance Week / POC3 missing Certificate) · `ok` · `missing`. Overall = the worst verdict of the master sheets where the FAC was found; the system decides only when the task is in neither master sheet.
+
+**Exports:** `FAC_Check_<date>.xlsx` — Summary (+ mails read), To fix, Details missing, All mailed FACs, each with "What to fix" (sheet + Excel rows). **System upload files**: the loaded "My columns" files with Acceptance Status = FAC and FAC Date = mail date on the **Done** rows of the mailed FACs that are not FAC yet (other columns, sheet names and Version untouched), plus `FAC_System_Updates_<date>.xlsx`. Upload them in the tracking system as Acceptance. After a download the files are cleared: pick fresh ones for the next run.
+
 ## Date Output Convention
 
 **All apps** write date values as native Excel dates (JS `Date` objects passed directly to ExcelJS) with number format `dd-mmm-yy`. Do **not** use the `formatDate()` string helper when writing to ExcelJS cells — that produces text strings that Excel cannot sort or filter as dates.
@@ -665,4 +681,4 @@ The `formatDate()` function remains in the codebase but is no longer used for Ex
 
 ## Service Worker Cache
 
-When updating any cached file, bump the `CACHE` version string in `sw.js` (e.g. `lmp-invoicing-v24` → `lmp-invoicing-v25`). Without this, installed PWA users will continue running stale files. Current version: `lmp-invoicing-v57`.
+When updating any cached file, bump the `CACHE` version string in `sw.js` (e.g. `lmp-invoicing-v24` → `lmp-invoicing-v25`). Without this, installed PWA users will continue running stale files. Current version: `lmp-invoicing-v59`.

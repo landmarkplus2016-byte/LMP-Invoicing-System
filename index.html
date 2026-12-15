@@ -74,6 +74,10 @@
           <span class="nav-icon">&#128269;</span>
           <span class="nav-label">Acceptance Check</span>
         </button>
+        <button class="nav-item" role="tab" aria-selected="false" data-tab="faccheck">
+          <span class="nav-icon">&#9989;</span>
+          <span class="nav-label">FAC Check</span>
+        </button>
         <button class="nav-item" role="tab" aria-selected="false" data-tab="sources">
           <span class="nav-icon">&#128194;</span>
           <span class="nav-label">My Files</span>
@@ -1335,6 +1339,95 @@
         </main>
       </div>
 
+      <!-- ================================================================
+           TAB: FAC Check
+           ================================================================ -->
+      <div id="panel-faccheck" class="tab-panel" style="display:none">
+        <main class="tsr-main">
+
+          <div id="fac-error" role="alert" class="con-error-msg" style="display:none"></div>
+
+          <section class="card">
+            <h2>FAC Mails &amp; Files to Check</h2>
+
+            <div class="file-cards">
+
+              <div id="fac-card-mails" class="file-card">
+                <div class="file-icon">&#9993;</div>
+                <div class="file-label">FAC Mails (.msg / .eml)</div>
+                <input type="file" id="fac-input-mails" webkitdirectory style="display:none" />
+                <button id="fac-btn-mails" class="btn-secondary">Browse Folder</button>
+                <button id="fac-btn-mails-files" class="acc-link-btn" type="button">or pick mail files</button>
+                <input type="file" id="fac-input-mailfiles" accept=".msg,.eml,.htm,.html" multiple style="display:none" />
+                <span id="fac-mails-filename" class="filename-display">No folder selected</span>
+              </div>
+
+              <div id="fac-card-track" class="file-card">
+                <div class="file-icon">&#128193;</div>
+                <div class="file-label">Task Tracking File (.xlsm)</div>
+                <button id="fac-btn-track" class="btn-secondary">Browse File</button>
+                <input type="file" id="fac-input-track" accept=".xlsm,.xlsx" style="display:none" />
+                <span id="fac-track-filename" class="filename-display">No file selected</span>
+                <div class="file-progress" id="fac-track-progress"></div>
+              </div>
+
+              <div id="fac-card-poc" class="file-card">
+                <div class="file-icon">&#128225;</div>
+                <div class="file-label">POC3 Tracking (BH Sites-Invoice Tracking)</div>
+                <button id="fac-btn-poc" class="btn-secondary">Browse File</button>
+                <input type="file" id="fac-input-poc" accept=".xlsm,.xlsx" style="display:none" />
+                <span id="fac-poc-filename" class="filename-display">No file selected</span>
+                <div class="file-progress" id="fac-poc-progress"></div>
+              </div>
+
+              <div id="fac-card-sys" class="file-card">
+                <div class="file-icon">&#128451;</div>
+                <div class="file-label">Tracking System &mdash; "My columns" files (optional)</div>
+                <button id="fac-btn-sys" class="btn-secondary">Browse Files</button>
+                <input type="file" id="fac-input-sys" accept=".xlsx,.xls" multiple style="display:none" />
+                <span id="fac-sys-filename" class="filename-display">No file selected</span>
+                <div class="file-progress" id="fac-sys-progress"></div>
+              </div>
+
+            </div>
+
+            <div class="acc-controls">
+              <div class="acc-control">
+                <label for="fac-from">Mails from (optional)</label>
+                <input type="date" id="fac-from" class="acc-input" />
+              </div>
+              <button id="fac-btn-check" class="btn-primary" disabled>&#9989;&nbsp; Check FACs</button>
+            </div>
+
+            <p class="card-hint" style="margin-top:0.75rem;">
+              Every row with Acceptance Status <em>FAC</em> in the mails' tables (the weekly
+              <em>Acceptance Progress</em> thread, the ATN FAC mails&hellip;) is looked up by Site + Face
+              (and the item code, e.g. TX05) in <em>Invoicing Track</em>, in <em>POC3 Tracking</em> and in the
+              system files. Quoted older mails in a thread are read too, each with its own date.
+              For the system, download <em>My columns</em> as Acceptance for Radio &amp; TX, ATN and FA &amp; PTN.
+            </p>
+          </section>
+
+          <div id="fac-loading" class="con-loading-wrap" style="display:none">
+            <div class="spinner"></div>
+            <p id="fac-loading-text">Reading mails&hellip;</p>
+          </div>
+
+          <section id="fac-results" class="card" style="display:none">
+            <h2>FAC Check Results</h2>
+            <div id="fac-col-info" class="acc-col-info"></div>
+            <div id="fac-summary"></div>
+            <div class="fac-actions">
+              <div id="fac-filters" class="acc-chips"></div>
+              <button id="fac-btn-report" class="btn btn-success" type="button">&#11015;&nbsp; Download report</button>
+              <button id="fac-btn-sysout" class="btn btn-success" type="button" style="display:none">&#11015;&nbsp; Download system upload files</button>
+            </div>
+            <div id="fac-table-wrap" class="table-wrapper"></div>
+          </section>
+
+        </main>
+      </div>
+
       <!-- Unified footer -->
       <footer>
         <p>LMP Invoicing System &mdash; Landmark Plus Telecom Department</p>
@@ -1357,6 +1450,8 @@
   <script src="contractor-app.js"></script>
   <script src="finance-app.js"></script>
   <script src="acceptance-check-app.js"></script>
+  <script src="fac-core.js"></script>
+  <script src="fac-check-app.js"></script>
   <script src="file-sources.js"></script>
 
   <!-- Tab switching logic -->
@@ -1376,6 +1471,7 @@
         contractor: 'Contractor Invoices',
         finance:    'Finance Sheet',
         acccheck:   'Acceptance Check',
+        faccheck:   'FAC Check',
         sources:    'My Files'
       };
 

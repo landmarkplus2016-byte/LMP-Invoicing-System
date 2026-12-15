@@ -21,15 +21,18 @@ const $ = id => document.getElementById(id);
 // Sources and the inputs each one fills
 const SOURCES = [
   { id: 'tracking', kind: 'file', label: 'Task Tracking File', hint: 'Total Task Tracking New 2026.xlsm', sheets: ['Invoicing Track'],
-    usedBy: 'TSR Sub Prep · Validation · Sub Order · Planner · TSR Receiving · Contractor · Finance · Acceptance Check',
+    usedBy: 'TSR Sub Prep · Validation · Sub Order · Planner · TSR Receiving · Contractor · Finance · Acceptance Check · FAC Check',
     inputs: ['tracking-input', 'tsrval-input-trk', 'tso-input-track', 'tsp-input-track',
-             'con-track-input', 'con2-track-input', 'contxrx-track-input', 'fin-track-input', 'acc-input-track', 'tsrr-input-track'] },
+             'con-track-input', 'con2-track-input', 'contxrx-track-input', 'fin-track-input', 'acc-input-track', 'tsrr-input-track',
+             'fac-input-track'] },
   { id: 'mails', kind: 'dir', label: 'Acceptance Mails Folder', hint: 'Signed PDF › 2026 (Upper-Cairo / Alex / Delta)',
     usedBy: 'Sub Order · Planner', folderInputs: ['tso-input-folder', 'tsp-input-folder'] },
   { id: 'accsheet', kind: 'file', label: 'Acceptance Sheet', hint: 'Total Acceptance Tracking.xlsx', sheets: ['Total'],
     usedBy: 'Acceptance Check', inputs: ['acc-input-acc'] },
   { id: 'poc', kind: 'file', label: 'POC3 Tracking File', hint: 'POC3 Tracking', sheets: ['POC3 Tracking'],
-    usedBy: 'POC Invoice Prep · Contractor (POC) · Finance (POC)', inputs: ['fileInput', 'con-poc-track-input', 'poc-track-input'] },
+    usedBy: 'POC Invoice Prep · Contractor (POC) · Finance (POC) · FAC Check', inputs: ['fileInput', 'con-poc-track-input', 'poc-track-input', 'fac-input-poc'] },
+  { id: 'facmails', kind: 'dir', label: 'FAC Mails Folder', hint: 'Desktop › Acceptance Tasks (.msg / .eml)',
+    usedBy: 'FAC Check', folderInputs: ['fac-input-mails'] },
   { id: 'expenses', kind: 'file', label: 'Expenses (Analysis Tool)', hint: 'Analysis Tool 2026.xlsm', sheets: ['Total Expense'],
     usedBy: 'Contractor Invoices — Deductions', inputs: ['con-ded-exp-input'] },
   { id: 'dedledger', kind: 'file', label: 'Deductions Ledger', hint: 'Invoice-Deductions 2026.xlsm', sheets: ['Deduction'],
@@ -316,7 +319,7 @@ async function loadAll() {
           for (const id of s.inputs) { setInputFile(id, file); await pause(30); }
           st.note = 'loaded ' + fmtTime(file.lastModified);
           log.push(file.name);
-        } else if (s.id === 'mails') {
+        } else if (s.id === 'mails' || s.id === 'facmails') {
           setStatus('Reading mails folder ' + st.handle.name + '…');
           const files = await withTimeout(folderFiles(st.handle, st.handle.name, 3), FOLDER_TIMEOUT_MS, 'Mails folder ' + st.handle.name);
           for (const id of s.folderInputs) { setInputFolder(id, files); await pause(30); }
