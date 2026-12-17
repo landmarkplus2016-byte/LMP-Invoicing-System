@@ -281,6 +281,7 @@ The only fields the certificate PDF carries are Site ID, Activity code, Activity
 
 - The TSR item's catalogue prefix is compared against the PDF Activity code: `itemMatchKey("EX01 - Site Visit")` → `"EX01"` vs `normalizeActivityCode("EX.01")` → `"EX01"`.
 - `normalizeActivityCode()` strips all spaces, dots, dashes and underscores: `"EX.01"` / `"EX-01"` / `"EX 01"` → `"EX01"`.
+- `pdfItemKey()` keeps only the **leading** code of the PDF Activity code cell (`leadingActivityCode`), because the cell often carries the name too: `"EX01 Site Visit"` → `"EX01"` (before Dec 2026 this normalised to `"EX01SITEVISIT"` and every EX01/EX02 line failed). If the cell has no code at all, the TOC name stands for it (`TOC_ACTIVITY_NAMES`): *Extra Visit* / *Site Visit* → `EX01`, *Additional Delivery* → `EX02`. The mismatch message shows the key it was read as.
 - **Site matching is token-based** (`siteTokens` + `siteMatchLevel`), because the PDF Site ID cell is written two different ways:
   - a single site — `"5227"` (site-visit style certificates)
   - an MW-link pair — `"D7677 - 4637"` (TX/DS style certificates)

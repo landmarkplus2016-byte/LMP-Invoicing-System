@@ -97,10 +97,38 @@ function normalizeActivityCode(code) {
   return String(code || '').replace(/[\s.\-_]/g, '').toUpperCase();
 }
 
+// Activity names of the TOC items, for PDFs that carry the name with (or
+// instead of) the code: EX01 = Extra / Site Visit, EX02 = Additional Delivery.
+const TOC_ACTIVITY_NAMES = [
+  { code: 'EX01', test: t => /\b(extra|site)\s*visits?\b/.test(t) },
+  { code: 'EX02', test: t => /\badditional\s*deliver(y|ies)\b/.test(t) }
+];
+function tocCodeFromName(text) {
+  const t = normalizeLower(text);
+  const n = TOC_ACTIVITY_NAMES.find(n => n.test(t));
+  return n ? n.code : null;
+}
+
+// The activity code at the start of a PDF cell. The Activity code cell often
+// carries the name too ("EX01 Site Visit", "EX.02 - Additional Delivery"), so
+// only the leading code is kept: "EX01 Site Visit" → "EX01". No code at all →
+// null.
+function leadingActivityCode(text) {
+  const m = normalizeStr(text).match(/^([A-Za-z]{1,4})\s*[.\-_]?\s*(\d{1,3})(?!\d)/);
+  return m ? (m[1] + m[2]).toUpperCase() : null;
+}
+
 // Comparable key of a PDF row: merged-item group from its description, else
-// its activity code with renamed codes aliased ("DS.07" → "DS09").
+// the leading activity code with renamed codes aliased ("DS.07" → "DS09"),
+// else (no code in the cell) the TOC code its name stands for ("Extra Visit"
+// → "EX01", "Additional Delivery" → "EX02").
 function pdfItemKey(r) {
-  return itemGroupKey(r.item) || aliasCode(normalizeActivityCode(r.request));
+  const group = itemGroupKey(r.item);
+  if (group) return group;
+  const code = leadingActivityCode(r.request) || leadingActivityCode(r.item);
+  if (code) return aliasCode(code);
+  return tocCodeFromName(r.request + ' ' + r.item) ||
+         aliasCode(normalizeActivityCode(r.request));
 }
 
 // Distance band → quantity multiplier: "400km - 800km" → 1.2
@@ -1009,8 +1037,8 @@ async function runValidation() {
           } else {
             issues.push(
               'Activity Code mismatch — TSR: "' + codeKey +
-              '", PDF: "' + best.row.request + '" (normalised: "' +
-              normalizeActivityCode(best.row.request) + '") ' +
+              '", PDF: "' + best.row.request + '" (read as: "' +
+              pdfItemKey(best.row) + '") ' +
               'for Site ID "' + best.row.siteId + '"'
             );
             status = 'fail';
