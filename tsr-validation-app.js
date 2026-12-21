@@ -58,6 +58,16 @@ function normalizeFolderNumber(v) {
   return m ? parseInt(m[1], 10) : null;
 }
 
+// Name of the numbered mail sub-folder a picked file sits in (root/<n>/file),
+// or null for a loose file in the root or a sub-folder whose name is not a
+// plain number such as "12" or "12 TOC".
+function mailSubFolder(file) {
+  const parts = (file.webkitRelativePath || '').split('/');
+  if (parts.length < 3) return null;
+  const sub = parts[1].trim();
+  return /^\d+(\s|$)/.test(sub) ? sub : null;
+}
+
 // Codes renamed between the old and new price lists — the same task, so they
 // compare as one (same table as TSR Sub Order). Key = alternative code,
 // value = the code it is treated as.
@@ -539,9 +549,11 @@ async function buildFolderDataMap(allFiles) {
   // Group uploaded files by sub-folder name
   const bySubFolder = new Map();
   for (const file of allFiles) {
-    const parts = file.webkitRelativePath.split('/');
-    if (parts.length < 2) continue;
-    const subName = parts[1];
+    // Only files inside a numbered sub-folder count (root/<n>/file). Loose files
+    // in the root (e.g. "Not in sub-1.xlsx") and non-numbered sub-folders
+    // (e.g. "New folder") are ignored, so they can't hijack a folder number.
+    const subName = mailSubFolder(file);
+    if (subName == null) continue;
     if (!bySubFolder.has(subName)) bySubFolder.set(subName, []);
     bySubFolder.get(subName).push(file);
   }
@@ -892,8 +904,8 @@ async function runValidation() {
     const folderData = folderDataMap.get(folderKey);
     if (!folderData) {
       const inFolder = _folderFiles.filter(f => {
-        const sub = f.webkitRelativePath.split('/')[1] ?? '';
-        return normalizeFolderNumber(sub) === folderKey;
+        const sub = mailSubFolder(f);
+        return sub != null && normalizeFolderNumber(sub) === folderKey;
       });
       const found = inFolder.length
         ? 'Files found: ' + inFolder.map(f => f.name).join(', ')
