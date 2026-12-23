@@ -247,23 +247,24 @@ function compute(contractor, rows, opts) {
 }
 
 // ---------------------------------------------------------------------------
-// Excel output (ExcelJS) — Deduction sheet in the ledger's column order, so the
-// rows can be pasted straight into Invoice-Deductions 2026 › Deduction.
+// Excel output (ExcelJS) — Deduction sheet of the contractor file: the ledger's
+// first seven columns + Check (Khaled, Dec 2026). ledger-builder.js reads it back
+// and takes contractor, VF and invoice number from the folder and the title.
 // ---------------------------------------------------------------------------
 const LEDGER_COLS = ['Date', 'Site ID', 'Job Code', 'Cost/Site', 'Category', 'Sub Category', 'Coordinator', 'Comment',
                      'Contractor', 'VF INV', 'Contractor Invoice', 'Old/New', 'concat'];
-const WIDTHS = [12, 10, 11, 11, 11, 15, 18, 22, 14, 10, 12, 9, 18];
+const FILE_COLS = LEDGER_COLS.slice(0, 7).concat(['Check']);
+const WIDTHS = [12, 10, 11, 11, 11, 15, 18, 48];
 const fillOf = argb => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
 const THIN = { style: 'thin', color: { argb: 'FF000000' } };
 const BORDER = { top: THIN, left: THIN, bottom: THIN, right: THIN };
 
 function siteOut(s) { return /^\d+$/.test(s) ? Number(s) : s; }
 
-function writeSheet(wb, result, meta) {
-  meta = meta || {};
+function writeSheet(wb, result) {
   const ws = wb.addWorksheet('Deduction');
-  const cols = LEDGER_COLS.concat(['Check']);
-  cols.forEach((h, i) => { ws.getColumn(i + 1).width = i < WIDTHS.length ? WIDTHS[i] : 48; });
+  const cols = FILE_COLS;
+  WIDTHS.forEach((w, i) => { ws.getColumn(i + 1).width = w; });
   const head = ws.getRow(1);
   cols.forEach((h, i) => {
     const c = head.getCell(i + 1);
@@ -279,8 +280,7 @@ function writeSheet(wb, result, meta) {
   let rn = 2;
   for (const d of result.deduct) {
     const e = d.e;
-    const vals = [serialToDate(e.day), siteOut(e.site), e.jc, e.cost, e.cat, e.sub, e.coord, e.comment,
-                  result.contractor, meta.vfInv ?? '', meta.conInv ?? '', '', e.site + '-' + e.jc, d.flags.join(' · ')];
+    const vals = [serialToDate(e.day), siteOut(e.site), e.jc, e.cost, e.cat, e.sub, e.coord, d.flags.join(' · ')];
     const row = ws.getRow(rn);
     vals.forEach((v, i) => {
       const c = row.getCell(i + 1);

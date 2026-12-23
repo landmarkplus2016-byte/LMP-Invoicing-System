@@ -197,30 +197,8 @@ function renderSummary(groups) {
 // ---------------------------------------------------------------------------
 // Export button
 // ---------------------------------------------------------------------------
-document.getElementById('btn-export-con').addEventListener('click', async () => {
-  if (!_groups) return;
-  const btn      = document.getElementById('btn-export-con');
-  const statusEl = document.getElementById('con-export-status');
-  btn.disabled       = true;
-  statusEl.textContent = 'Generating files…';
-  statusEl.className   = '';
-  try {
-    let done = 0;
-    for (const [name, rows] of _groups) {
-      await buildAndDownload(name, rows, _owners2026);
-      done++;
-      statusEl.textContent = `Exporting… ${done} / ${_groups.size}`;
-      await new Promise(r => setTimeout(r, 500)); // brief pause between downloads
-    }
-    statusEl.textContent = `\u2705 Done — ${done} file(s) downloaded.`;
-    statusEl.className   = 'export-status-success';
-  } catch (err) {
-    statusEl.textContent = `\u274c Export failed: ${err.message}`;
-    statusEl.className   = 'export-status-error';
-  } finally {
-    btn.disabled = false;
-  }
-});
+document.getElementById('btn-export-con').addEventListener('click', () =>
+  exportFiles('btn-export-con', 'con-export-status', _groups, _owners2026, null));
 
 // ---------------------------------------------------------------------------
 // Excel colour / style constants (ExcelJS ARGB format)
@@ -229,7 +207,6 @@ const FILL_BLUE  = fill('FF9BC2E6');  // header / title — light steel blue
 const FILL_PEACH = fill('FFF8CBAD');  // first row of each Job Code group
 const FILL_WHITE = fill('FFFFFFFF');  // subsequent rows in a group
 const FILL_GREEN = fill('FF00FF00');  // total row
-const FILL_DED   = fill('FFFFC7CE');  // deductions row (light red)
 const THIN       = { style: 'thin', color: { argb: 'FF000000' } };
 const ALL_THIN   = { top: THIN, left: THIN, bottom: THIN, right: THIN };
 
@@ -260,28 +237,81 @@ function sumPrices(rows) {
 }
 
 // ---------------------------------------------------------------------------
-// Build workbook and trigger browser download
+// Export All Files — shared by all four sub-tabs
+//   One VF invoice in the list → each file is saved in its contractor folder
+//   (contractor-folders.js). Otherwise, or when that fails → downloaded.
+//   root — 'POC' | 'RF-TX' | null when the sub-tab can hold both
 // ---------------------------------------------------------------------------
-async function buildAndDownload(name, rows, owners) {
+async function exportFiles(btnId, statusId, groups, owners, root) {
+  if (!groups || !groups.size) return;
+  const btn      = document.getElementById(btnId);
+  const statusEl = document.getElementById(statusId);
+  const say = (msg, cls) => { statusEl.textContent = msg; statusEl.className = 'con-export-status ' + (cls || ''); };
+  const CF  = window.ContractorFolders;
+  btn.disabled = true;
+  try {
+    // Where do the files go? The folder picker must open straight from the click.
+    const all = [...groups.values()].flat();
+    const vfs = [...new Set(all.map(r => String(r.vfInvoice ?? '').trim()))];
+    const vf  = vfs.length === 1 ? CF.numbersIn(vfs[0])[0] : undefined;
+    let top = null, why = '';
+    if (vf === undefined) {
+      why = vfs.length > 1 ? `the list covers ${vfs.length} VF invoices. Filter one VF Invoice # to save in the contractor folders`
+                           : 'these tasks have no VF Invoice # yet, so their folder is not known';
+    } else if (!CF.supported()) {
+      why = 'this browser cannot save in folders (use Chrome or Edge)';
+    } else {
+      say('Pick the Contractor Inv folder…');
+      try { top = await CF.pick(); }
+      catch (e) { if (e.name !== 'AbortError') throw e; why = 'no folder was picked'; }
+    }
+
+    say('Generating files…');
+    const saved = [], downloaded = [];
+    for (const [name, rows] of groups) {
+      const file = name + ' Draft.xlsx';
+      const buf  = await buildWorkbook(name, rows, owners);
+      let path = null;
+      if (top) {
+        try {
+          path = await CF.save(top, root, vf, name, file, buf);
+          if (!path) why = `no folder for VF ${vf} was found in POC or RF-TX`;
+        } catch (e) { console.warn('Not saved in the contractor folder:', e); why = 'saving in the folder failed: ' + e.message; }
+      }
+      if (path) saved.push(path);
+      else {
+        downloadFile(buf, file);
+        downloaded.push(name);
+        await new Promise(r => setTimeout(r, 500)); // brief pause between downloads
+      }
+      say(`Exporting… ${saved.length + downloaded.length} / ${groups.size}`);
+    }
+    say([saved.length      ? `\u2705 ${saved.length} file(s) saved in ${top.name}:\n${saved.join('\n')}` : '',
+         downloaded.length ? `${saved.length ? '\u26a0' : '\u2705'} ${downloaded.length} file(s) downloaded (${downloaded.join(', ')}): ${why}.` : '']
+        .filter(Boolean).join('\n'), 'export-status-success');
+  } catch (err) {
+    say(`\u274c Export failed: ${err.message}`, 'export-status-error');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function buildWorkbook(name, rows, owners) {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'LMP Invoicing System';
   const ded = deductionsFor(name, rows, owners);
-  addDraftSheet(wb, name, rows, ded);
-  if (ded) {
-    const vfs = [...new Set(rows.map(r => String(r.vfInvoice ?? '').trim()).filter(Boolean))];
-    ConDeductions.writeSheet(wb, ded, { vfInv: vfs.length === 1 ? (isNaN(Number(vfs[0])) ? vfs[0] : Number(vfs[0])) : '' });
-  } else {
-    addDeductionSheet(wb, rows);
-  }
+  addDraftSheet(wb, name, rows);
+  if (ded) ConDeductions.writeSheet(wb, ded);
+  else addDeductionSheet(wb, rows);
+  return wb.xlsx.writeBuffer();
+}
 
-  const buf  = await wb.xlsx.writeBuffer();
+function downloadFile(buf, fileName) {
   const blob = new Blob([buf], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
   });
   const url = URL.createObjectURL(blob);
-  const a   = Object.assign(document.createElement('a'), {
-    href: url, download: name + ' Draft.xlsx'
-  });
+  const a   = Object.assign(document.createElement('a'), { href: url, download: fileName });
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -292,7 +322,7 @@ async function buildAndDownload(name, rows, owners) {
 // "Draft" sheet — formatted to match Upper Telecom Draft.xlsx
 // Layout: cols B–F, title merged E3:F4, headers row 5, data row 6+, total at bottom
 // ---------------------------------------------------------------------------
-function addDraftSheet(wb, contractorName, rows, ded) {
+function addDraftSheet(wb, contractorName, rows) {
   const ws = wb.addWorksheet('Draft');
 
   // Column widths (A = narrow spacer so data begins at B)
@@ -336,12 +366,6 @@ function addDraftSheet(wb, contractorName, rows, ded) {
   const totalRowNum = 6 + rows.length;
   const total       = sumPrices(rows);
   styleTotalRow(ws, totalRowNum, fmtPrice(total));
-
-  // Deductions + Net (only when the deductions were filled from the expenses file)
-  if (ded) {
-    styleTotalRow(ws, totalRowNum + 1, fmtPrice(-ded.total), 'Deductions', FILL_DED);
-    styleTotalRow(ws, totalRowNum + 2, fmtPrice(total - ded.total), 'Net', FILL_GREEN);
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -400,14 +424,14 @@ function styleDataRow(ws, rowNum, values, rowFill, cols) {
   ws.getRow(rowNum).height = 14.4;
 }
 
-function styleTotalRow(ws, rowNum, totalStr, label, rowFill) {
+function styleTotalRow(ws, rowNum, totalStr) {
   DATA_COLS.forEach((col, i) => {
     const cell     = ws.getCell(`${col}${rowNum}`);
-    cell.fill      = rowFill || FILL_GREEN;
+    cell.fill      = FILL_GREEN;
     cell.font      = { bold: true, size: 11 };
     cell.border    = ALL_THIN;
     cell.alignment = { vertical: 'middle' };
-    if (i === 0) { cell.value = label || 'Total'; cell.alignment.horizontal = 'left';  }
+    if (i === 0) { cell.value = 'Total'; cell.alignment.horizontal = 'left';  }
     if (i === 4) { cell.value = totalStr; cell.alignment.horizontal = 'right'; }
   });
   ws.getRow(rowNum).height = 14.4;
@@ -718,31 +742,8 @@ function renderPocConSummary(groups) {
   document.getElementById('btn-export-con-poc').disabled = groups.size === 0;
 }
 
-document.getElementById('btn-export-con-poc').addEventListener('click', async () => {
-  const groups = getPocConFilteredGroups();
-  if (groups.size === 0) return;
-  const btn      = document.getElementById('btn-export-con-poc');
-  const statusEl = document.getElementById('con-poc-export-status');
-  btn.disabled         = true;
-  statusEl.textContent = 'Generating files…';
-  statusEl.className   = '';
-  try {
-    let done = 0;
-    for (const [name, rows] of groups) {
-      await buildAndDownload(name, rows, _ownersPoc);
-      done++;
-      statusEl.textContent = `Exporting… ${done} / ${groups.size}`;
-      await new Promise(r => setTimeout(r, 500));
-    }
-    statusEl.textContent = `\u2705 Done — ${done} file(s) downloaded.`;
-    statusEl.className   = 'export-status-success';
-  } catch (err) {
-    statusEl.textContent = `\u274c Export failed: ${err.message}`;
-    statusEl.className   = 'export-status-error';
-  } finally {
-    btn.disabled = false;
-  }
-});
+document.getElementById('btn-export-con-poc').addEventListener('click', () =>
+  exportFiles('btn-export-con-poc', 'con-poc-export-status', getPocConFilteredGroups(), _ownersPoc, 'POC'));
 
 function showConPocError(msg) {
   const el = document.getElementById('con-poc-error');
@@ -933,31 +934,8 @@ function renderCon2Summary(groups) {
   document.getElementById('btn-export-con2').disabled = groups.size === 0;
 }
 
-document.getElementById('btn-export-con2').addEventListener('click', async () => {
-  const groups = getCon2FilteredGroups();
-  if (groups.size === 0) return;
-  const btn      = document.getElementById('btn-export-con2');
-  const statusEl = document.getElementById('con2-export-status');
-  btn.disabled         = true;
-  statusEl.textContent = 'Generating files…';
-  statusEl.className   = '';
-  try {
-    let done = 0;
-    for (const [name, rows] of groups) {
-      await buildAndDownload(name, rows, _owners2);
-      done++;
-      statusEl.textContent = `Exporting… ${done} / ${groups.size}`;
-      await new Promise(r => setTimeout(r, 500));
-    }
-    statusEl.textContent = `\u2705 Done — ${done} file(s) downloaded.`;
-    statusEl.className   = 'export-status-success';
-  } catch (err) {
-    statusEl.textContent = `\u274c Export failed: ${err.message}`;
-    statusEl.className   = 'export-status-error';
-  } finally {
-    btn.disabled = false;
-  }
-});
+document.getElementById('btn-export-con2').addEventListener('click', () =>
+  exportFiles('btn-export-con2', 'con2-export-status', getCon2FilteredGroups(), _owners2, null));
 
 // UI helpers
 function showCon2Error(msg) {
@@ -1164,31 +1142,8 @@ function renderTxRxSummary(groups) {
   document.getElementById('btn-export-contxrx').disabled = groups.size === 0;
 }
 
-document.getElementById('btn-export-contxrx').addEventListener('click', async () => {
-  const groups = getTxRxFilteredGroups();
-  if (groups.size === 0) return;
-  const btn      = document.getElementById('btn-export-contxrx');
-  const statusEl = document.getElementById('contxrx-export-status');
-  btn.disabled         = true;
-  statusEl.textContent = 'Generating files…';
-  statusEl.className   = '';
-  try {
-    let done = 0;
-    for (const [name, rows] of groups) {
-      await buildAndDownload(name, rows, _ownersTxRx);
-      done++;
-      statusEl.textContent = `Exporting… ${done} / ${groups.size}`;
-      await new Promise(r => setTimeout(r, 500));
-    }
-    statusEl.textContent = `\u2705 Done — ${done} file(s) downloaded.`;
-    statusEl.className   = 'export-status-success';
-  } catch (err) {
-    statusEl.textContent = `\u274c Export failed: ${err.message}`;
-    statusEl.className   = 'export-status-error';
-  } finally {
-    btn.disabled = false;
-  }
-});
+document.getElementById('btn-export-contxrx').addEventListener('click', () =>
+  exportFiles('btn-export-contxrx', 'contxrx-export-status', getTxRxFilteredGroups(), _ownersTxRx, 'RF-TX'));
 
 function showTxRxError(msg) {
   const el = document.getElementById('contxrx-error');

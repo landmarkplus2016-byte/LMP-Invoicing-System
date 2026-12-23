@@ -25,6 +25,7 @@ All logic lives in the files below, loaded by `index.html` as plain `<script>` t
 | `file-sources.js` | My Files — remembers file / folder locations (File System Access API, Chrome / Edge) and loads them into every tab with one **Load My Files** click; shares one parsed tracking workbook across tabs |
 | `contractor-deductions.js` | Contractor Invoices › **Deductions** (`window.ConDeductions`) — fills each contractor file's Deduction sheet from the expenses file minus the deductions ledger. Must load before `contractor-app.js` |
 | `ledger-builder.js` | Contractor Invoices › Deductions › **Add new invoices to the ledger** (`window.LedgerBuilder`). Must load after `contractor-deductions.js` |
+| `contractor-folders.js` | Saves exported contractor files in `Contractor Inv › POC/RF-TX › VF › contractor` (`window.ContractorFolders`). Uses `LedgerBuilder.contractorOf`; must load after `ledger-builder.js`, before `contractor-app.js` |
 | `contractor-app.js` | Contractor Invoices — four sub-tabs (2026 Tasks, Pre-2026 Tasks, TX-RX Tasks, POC Invoices), generates one styled XLSX per contractor |
 | `finance-app.js` | Finance Sheet — two sub-tabs (TX-RF Track, POC Tracking), filters by invoice numbers, exports styled XLSX |
 | `acceptance-check-app.js` | Acceptance Check — compares tracking line items for one week + area against the acceptance sheet (`Total` tab) and lists mismatches |
@@ -520,7 +521,8 @@ State: `_wbPocCon`, `_allRowsPocCon`. Entry point: `extractPocConRows()` → `po
 - **Canonical contractor list:** `['Connect', 'DAM Tel', 'El-Khayal', 'New Plan', 'Upper Telecom']`
 - **`normalizeContractor(raw)`** — Levenshtein fuzzy match, threshold = 40% of canonical name length (min 3). `In-House` is detected by regex before fuzzy matching.
 - **`parseAmount(raw)`** — converts a raw cell value to a number; replaces the old `toContractorAmount()` which applied a 70% multiplier (that multiplier has been removed — amounts now come directly from the `Contractor2` column).
-- **`buildAndDownload(name, rows)`** — shared by all four sub-tabs. Creates a workbook with a Draft sheet and a Deduction sheet, triggers browser download as `[Name] Draft.xlsx`.
+- **`exportFiles(btnId, statusId, groups, owners, root)`** — shared by all four sub-tabs. `buildWorkbook()` makes one workbook per contractor (Draft + Deduction sheet), named `[Name] Draft.xlsx`. When the list holds exactly one VF Invoice #, it is saved in the contractor's folder through `contractor-folders.js`; otherwise (several VF invoices, no VF number as in 2026 Tasks, no folder picked, no picker in the browser, save failed) it is downloaded and the status line says why.
+- **`contractor-folders.js`** (`window.ContractorFolders`) — asks once per app session for the `Contractor Inv` folder, then finds `POC` (POC Invoices) or `RF-TX` (TX-RX Tasks) › the folder whose name has VF/Inv and the VF number › the contractor folder (`LedgerBuilder.contractorOf`, so `Uppertelecom` = Upper Telecom). Missing folders are created, except for Pre-2026 where POC/RF-TX is unknown. **Existing files are never replaced**: the new one becomes `[Name] Draft - copy 2.xlsx`, because the first may already be revised.
 
 ### Draft / Deduction sheet layout
 
@@ -540,7 +542,7 @@ A shared **Deductions** card sits above the four sub-panels. Optional: without t
 - **Per contractor** (`compute`): combos of the draft rows → their expense rows in **ticked categories** → minus ledger rows, matched **row by row, count-aware**: pass 1 same date + combo + cost (2 dp) + category + sub category; pass 2 the same without the date (the ledger has mistyped dates such as 22-Dec-2026; on the real files 1,788 / 1,831 ledger rows match in pass 1).
 - **Categories** — checkboxes built from the expenses file; unticked ones saved in `localStorage` (`lmp-con-ded-cats-off`). **Trucks is unticked by default** (trucks are paid weekly now — Khaled, Nov 2026). The old note in the Analysis Tool's `Deductions lookup` sheet about D2844 / D2594 for Upper Telecom is a one-off and is deliberately not applied.
 - **Contractor check** — each sub-tab builds an owners map (combo → every normalised contractor in the whole tracking, In-House included; POC: INST + MIGR contractor). A row is flagged yellow ("Check" column) if the combo also has tasks of another contractor, or the expense row's own `Contractor` cell names another contractor. Flagged rows are still deducted — the user decides.
-- **Output** — Deduction sheet in the **ledger's column order** starting at column A (Date … Comment, Contractor, VF INV (filled when the contractor's rows share one VF Invoice #), Contractor Invoice, Old/New, concat) + `Check`, total row with a SUM formula; an **Already Deducted** sheet lists skipped rows with the ledger's contractor / VF INV / contractor invoice / row; the Draft sheet gets **Deductions** and **Net** rows under the Total. Summary tables switch to Invoice Amount | Deductions | Net | details while the expenses file is loaded; a `con-ded-change` event re-renders all four.
+- **Output** — Deduction sheet in the **ledger's column order** starting at column A, **only Date … Coordinator (A–G) + `Check` (H)** (Khaled, 23 Dec 2026; the ledger button adds contractor, VF, invoice number and Comment), total row with a SUM formula; an **Already Deducted** sheet lists skipped rows with the ledger's contractor / VF INV / contractor invoice / row; the Draft sheet shows the invoice **Total only**, no Deductions / Net rows (they confuse the contractor). Summary tables switch to Invoice Amount | Deductions | Net | details while the expenses file is loaded; a `con-ded-change` event re-renders all four.
 - The 2026 ledger knows nothing about deductions made before 2026, so for old VF invoices expect "new" rows that were in fact deducted earlier.
 
 ### Ledger builder (`ledger-builder.js`, `window.LedgerBuilder`, IDs `con-led-*`)
@@ -695,4 +697,4 @@ The `formatDate()` function remains in the codebase but is no longer used for Ex
 
 ## Service Worker Cache
 
-When updating any cached file, bump the `CACHE` version string in `sw.js` (e.g. `lmp-invoicing-v24` → `lmp-invoicing-v25`). Without this, installed PWA users will continue running stale files. Current version: `lmp-invoicing-v63`.
+When updating any cached file, bump the `CACHE` version string in `sw.js` (e.g. `lmp-invoicing-v24` → `lmp-invoicing-v25`). Without this, installed PWA users will continue running stale files. Current version: `lmp-invoicing-v64`.

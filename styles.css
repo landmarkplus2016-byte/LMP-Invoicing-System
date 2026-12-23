@@ -1045,6 +1045,7 @@ footer p + p {
 }
 
 .con-export-status {
+  white-space: pre-line;
   margin-top: 0.75rem;
   font-size: 0.88rem;
   line-height: 1.5;

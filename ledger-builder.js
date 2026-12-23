@@ -136,6 +136,7 @@ function alignRows(rows, ledgerRows, expenses) {
   let changed = 0;
   run(ledgerRows, r => r.combo, () => {});
   run(rows, r => key(r.site, r.jc), (r, e, differs) => {
+    r.comment = r.comment || text(e.comment);      // the exported Deduction sheet has no Comment column
     if (!differs) return;
     r.day = e.day; r.cost = e.cost; r.sub = e.sub; changed++;
   });
