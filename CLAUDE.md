@@ -24,6 +24,7 @@ All logic lives in the files below, loaded by `index.html` as plain `<script>` t
 | `tsr-receiving-app.js` | TSR Receiving — VF's feedback on one TSR submission: sent TSR vs feedback TSR, each row matched to its task in the old tracking and/or the tracking system's export, the updates (Received / REJ / VF's Qty, Line Item, Distance), Feedback Report, System Upload File (for the tracking system), Receiving Template at accepted quantities. Uses `tsr-core.js` |
 | `file-sources.js` | My Files — remembers file / folder locations (File System Access API, Chrome / Edge) and loads them into every tab with one **Load My Files** click; shares one parsed tracking workbook across tabs |
 | `contractor-deductions.js` | Contractor Invoices › **Deductions** (`window.ConDeductions`) — fills each contractor file's Deduction sheet from the expenses file minus the deductions ledger. Must load before `contractor-app.js` |
+| `ledger-builder.js` | Contractor Invoices › Deductions › **Add new invoices to the ledger** (`window.LedgerBuilder`). Must load after `contractor-deductions.js` |
 | `contractor-app.js` | Contractor Invoices — four sub-tabs (2026 Tasks, Pre-2026 Tasks, TX-RX Tasks, POC Invoices), generates one styled XLSX per contractor |
 | `finance-app.js` | Finance Sheet — two sub-tabs (TX-RF Track, POC Tracking), filters by invoice numbers, exports styled XLSX |
 | `acceptance-check-app.js` | Acceptance Check — compares tracking line items for one week + area against the acceptance sheet (`Total` tab) and lists mismatches |
@@ -542,6 +543,16 @@ A shared **Deductions** card sits above the four sub-panels. Optional: without t
 - **Output** — Deduction sheet in the **ledger's column order** starting at column A (Date … Comment, Contractor, VF INV (filled when the contractor's rows share one VF Invoice #), Contractor Invoice, Old/New, concat) + `Check`, total row with a SUM formula; an **Already Deducted** sheet lists skipped rows with the ledger's contractor / VF INV / contractor invoice / row; the Draft sheet gets **Deductions** and **Net** rows under the Total. Summary tables switch to Invoice Amount | Deductions | Net | details while the expenses file is loaded; a `con-ded-change` event re-renders all four.
 - The 2026 ledger knows nothing about deductions made before 2026, so for old VF invoices expect "new" rows that were in fact deducted earlier.
 
+### Ledger builder (`ledger-builder.js`, `window.LedgerBuilder`, IDs `con-led-*`)
+
+**Add new invoices to the ledger** button in the Deductions card. The user picks `Dropbox › Alya Sheets › Contractor Inv`; invoices and `Inv. Process` are only read.
+
+- **Where the ledger lives** — `Contractor Inv\Invoice-Deductions 2026.xlsx` (Khaled, 23 Dec 2026). The newest `Invoice-Deductions*.xlsx/.xlsm` in the folder root replaces any loaded ledger, is extended, and is saved back there (`readwrite` permission); if saving fails it is downloaded instead.
+- **Control list** — newest `Inv. Process….xlsx` in that folder (not `old`, not a conflicted copy): one sheet per contractor with Draft No. / VF Inv / Portal No / Deduction. An invoice is skipped when the loaded ledger already has contractor + Portal No (or `Draft n`), when its Deduction is text (`No deduction`, `n/a`), or when its type is Retro (a 30% share, not expenses). Blank Deduction → reported as waiting.
+- **Rows** — from `POC` / `RF-TX`: every `Date | Site ID | Job Code | Cost/Site …` table on any sheet (Khaled: mostly beside the invoice table on the same sheet, sometimes on another sheet). The file must carry the contractor name plus the invoice / draft number or the VF number, and the **table total must equal the Inv. Process amount (± 3 LE)**. This is what rejects superseded files and Deduction sheets left over from an earlier invoice. No match → reported yellow, never added.
+- **Alignment** — with the expenses file loaded, dates typed in the wrong year, rounded amounts and different sub category wording are replaced by the `Total Expense` values so `compute()` recognises the rows later.
+- **Output** — the loaded ledger with rows appended (ExcelJS; an `.xlsm` comes back as `.xlsx` without macros) + a `Last Update` sheet, used as the ledger at once. Early 2026 invoices that show only totals per site cannot be read this way; they are already in the ledger generated on 23 Dec 2026.
+
 ### Column detection — Contractor2 vs Contractor
 
 `Contractor2` must be matched **before** `Contractor` in the header scan to avoid false matches:
@@ -682,4 +693,4 @@ The `formatDate()` function remains in the codebase but is no longer used for Ex
 
 ## Service Worker Cache
 
-When updating any cached file, bump the `CACHE` version string in `sw.js` (e.g. `lmp-invoicing-v24` → `lmp-invoicing-v25`). Without this, installed PWA users will continue running stale files. Current version: `lmp-invoicing-v59`.
+When updating any cached file, bump the `CACHE` version string in `sw.js` (e.g. `lmp-invoicing-v24` → `lmp-invoicing-v25`). Without this, installed PWA users will continue running stale files. Current version: `lmp-invoicing-v62`.

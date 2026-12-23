@@ -715,7 +715,7 @@
             <p class="card-hint">For every contractor file, the <em>Deduction</em> sheet is filled with the expense rows of the draft's
               Site ID + Job Code combos (Analysis Tool › <em>Total Expense</em>), minus the rows already in the ledger
               (Invoice-Deductions › <em>Deduction</em>). Same columns as the ledger, so the rows can be pasted straight into it.
-              Yellow rows need a check (another contractor on the same site / job code). Your Excel files are only read, never changed.</p>
+              Yellow rows need a check (another contractor on the same site / job code). The expenses and invoice files are only read, never changed.</p>
             <div id="con-ded-error" role="alert" class="con-error-msg" style="display:none"></div>
             <div class="file-cards">
               <div id="card-con-ded-exp" class="file-card">
@@ -735,6 +735,13 @@
                 <div id="con-ded-led-progress" class="file-progress" style="display:none"></div>
               </div>
             </div>
+            <div class="con-led-row">
+              <button id="btn-con-led-build" class="btn-secondary">&#128210; Add new invoices to the ledger</button>
+              <input type="file" id="con-led-folder-input" webkitdirectory style="display:none" />
+              <span class="con-ded-note">Pick the <em>Contractor Inv</em> folder. The ledger is read from and saved in that folder. Invoices missing from the ledger are added when their rows match the amount in <em>Inv. Process</em>.</span>
+            </div>
+            <p id="con-led-status" class="con-ded-status" role="status"></p>
+            <div id="con-led-report" class="con-led-report"></div>
             <p id="con-ded-status" class="con-ded-status"></p>
             <div id="con-ded-cats" class="con-ded-cats" style="display:none"></div>
           </section>
@@ -1447,6 +1454,7 @@
   <script src="tsr-newpo-app.js"></script>
   <script src="tsr-receiving-app.js"></script>
   <script src="contractor-deductions.js"></script>
+  <script src="ledger-builder.js"></script>
   <script src="contractor-app.js"></script>
   <script src="finance-app.js"></script>
   <script src="acceptance-check-app.js"></script>

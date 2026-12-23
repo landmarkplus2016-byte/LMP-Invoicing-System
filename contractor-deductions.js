@@ -24,6 +24,7 @@ const CAT_KEY = 'lmp-con-ded-cats-off';     // localStorage: categories the user
 
 let _exp = null;      // { rows, byCombo: Map, categories: [{name,count}], file }
 let _led = null;      // { rows, file }
+let _ledBuf = null;   // the ledger workbook's bytes — ledger-builder.js appends to it
 // Trucks are paid weekly now, so they are not deducted unless the user ticks them.
 const DEFAULT_OFF = ['Trucks'];
 let _catsOff = new Set(DEFAULT_OFF);
@@ -401,7 +402,7 @@ function bindInput(inputId, btnId, cardId, nameId, progId, reader, assign) {
       const buf = await file.arrayBuffer();
       const sheet = reader === readExpenses ? 'Total Expense' : 'Deduction';
       const wb = XLSX.read(buf, { type: 'array', cellDates: true, sheets: [sheet] });
-      assign(reader(wb, file.name));
+      assign(reader(wb, file.name), buf);
       $(nameId).textContent = file.name;
       $(cardId).classList.add('loaded');
     } catch (err) {
@@ -420,13 +421,25 @@ function bindInput(inputId, btnId, cardId, nameId, progId, reader, assign) {
 bindInput('con-ded-exp-input', 'btn-pick-con-ded-exp', 'card-con-ded-exp', 'con-ded-exp-filename', 'con-ded-exp-progress',
           readExpenses, v => { _exp = v; });
 bindInput('con-ded-led-input', 'btn-pick-con-ded-led', 'card-con-ded-led', 'con-ded-led-filename', 'con-ded-led-progress',
-          readLedger, v => { _led = v; });
+          readLedger, (v, buf) => { _led = v; _ledBuf = v ? buf : null; });
 renderStatus();
+
+// Use a workbook built by ledger-builder.js as the ledger, as if it had been picked
+function loadLedger(buf, fileName) {
+  _led = readLedger(XLSX.read(buf, { type: 'array', cellDates: true, sheets: ['Deduction'] }), fileName);
+  _ledBuf = buf;
+  $('con-ded-led-filename').textContent = fileName;
+  $('card-con-ded-led').classList.add('loaded');
+  setErr('');
+  renderStatus();
+  fire();
+}
 
 window.ConDeductions = {
   ready: () => !!_exp,
   hasLedger: () => !!_led,
-  compute, writeSheet, comboKey,
+  compute, writeSheet, comboKey, daySerial, LEDGER_COLS, loadLedger,
+  sources: () => ({ expenses: _exp, ledger: _led, ledgerBuf: _ledBuf }),
   _test: { siteKey, jcKey, daySerial, readExpenses, readLedger },
 };
 
