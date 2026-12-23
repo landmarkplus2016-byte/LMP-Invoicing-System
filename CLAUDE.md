@@ -545,13 +545,15 @@ A shared **Deductions** card sits above the four sub-panels. Optional: without t
 
 ### Ledger builder (`ledger-builder.js`, `window.LedgerBuilder`, IDs `con-led-*`)
 
-**Add new invoices to the ledger** button in the Deductions card. The user picks `Dropbox › Alya Sheets › Contractor Inv`; invoices and `Inv. Process` are only read.
+**Add new invoices to the ledger** button in the Deductions card. The user picks `Dropbox › Alya Sheets › Contractor Inv`; invoice files are only read.
 
 - **Where the ledger lives** — `Contractor Inv\Invoice-Deductions 2026.xlsx` (Khaled, 23 Dec 2026). The newest `Invoice-Deductions*.xlsx/.xlsm` in the folder root replaces any loaded ledger, is extended, and is saved back there (`readwrite` permission); if saving fails it is downloaded instead.
-- **Control list** — newest `Inv. Process….xlsx` in that folder (not `old`, not a conflicted copy): one sheet per contractor with Draft No. / VF Inv / Portal No / Deduction. An invoice is skipped when the loaded ledger already has contractor + Portal No (or `Draft n`), when its Deduction is text (`No deduction`, `n/a`), or when its type is Retro (a 30% share, not expenses). Blank Deduction → reported as waiting.
-- **Rows** — from `POC` / `RF-TX`: every `Date | Site ID | Job Code | Cost/Site …` table on any sheet (Khaled: mostly beside the invoice table on the same sheet, sometimes on another sheet). The file must carry the contractor name plus the invoice / draft number or the VF number, and the **table total must equal the Inv. Process amount (± 3 LE)**. This is what rejects superseded files and Deduction sheets left over from an earlier invoice. No match → reported yellow, never added.
+- **Source** — the invoice file sent to the contractor (Khaled, 23 Dec 2026). `Inv. Process` belongs to cost control and is **not** read.
+- **Which invoice** (`identify`) — the title above the invoice table: `(Inv 336) (VF 267 - New)` = final, `(Draft 43)` = draft; without a number in the title it counts as a draft. VF number from the folder name, else the title. Newest file wins per contractor + number; a draft gives way to a final file in the same folder with the same number in its file name. `Retro` folders are skipped (a 30% share, not expenses).
+- **Which rows** (`pickTable`) — the `Date | Site ID | Job Code | Cost/Site …` table beside the invoice (first sheet); if that table is there but empty the invoice has no deductions, because a second sheet is then usually a leftover. Otherwise a table on another sheet, `Deduc…` first. The app's own `Already Deducted` sheet is ignored.
+- **User confirms** — invoices not in the ledger are listed with tick boxes. Ticked by default: final, not marked cancelled, not from an oddly named sheet, not entirely rows that are already in the ledger. Nothing is saved until **Save … to the ledger**.
 - **Alignment** — with the expenses file loaded, dates typed in the wrong year, rounded amounts and different sub category wording are replaced by the `Total Expense` values so `compute()` recognises the rows later.
-- **Output** — the loaded ledger with rows appended (ExcelJS; an `.xlsm` comes back as `.xlsx` without macros) + a `Last Update` sheet, used as the ledger at once. Early 2026 invoices that show only totals per site cannot be read this way; they are already in the ledger generated on 23 Dec 2026.
+- **Output** — the ledger with rows appended (ExcelJS; an `.xlsm` comes back as `.xlsx` without macros) + a `Last Update` sheet, used as the ledger at once. Early 2026 invoices that show only totals per site cannot be read this way; they are already in the ledger generated on 23 Dec 2026.
 
 ### Column detection — Contractor2 vs Contractor
 
@@ -693,4 +695,4 @@ The `formatDate()` function remains in the codebase but is no longer used for Ex
 
 ## Service Worker Cache
 
-When updating any cached file, bump the `CACHE` version string in `sw.js` (e.g. `lmp-invoicing-v24` → `lmp-invoicing-v25`). Without this, installed PWA users will continue running stale files. Current version: `lmp-invoicing-v62`.
+When updating any cached file, bump the `CACHE` version string in `sw.js` (e.g. `lmp-invoicing-v24` → `lmp-invoicing-v25`). Without this, installed PWA users will continue running stale files. Current version: `lmp-invoicing-v63`.

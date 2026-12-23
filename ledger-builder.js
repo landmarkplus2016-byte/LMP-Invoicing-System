@@ -2,27 +2,23 @@
    LMP Invoicing System — Ledger Builder (window.LedgerBuilder)
    Contractor Invoices › Deductions › "Add new invoices to the ledger".
 
-   Reads the Contractor Inv folder:
-     • "Inv. Process ….xlsx"  — one sheet per contractor: every invoice with its
-       VF Inv, Portal No and Deduction total. This is the control list.
-     • POC / RF-TX            — the invoice files. The deducted expense rows sit
-       in a Date | Site ID | Job Code | Cost/Site … table, usually beside the
-       invoice table in the same sheet, sometimes in another sheet.
-
-   For every invoice of the control list that has a deduction amount and is not
-   in the loaded ledger yet, it takes the table whose total equals that amount.
-   The total check is what keeps out older versions of a file and Deduction
-   sheets left over from a previous invoice. Anything that does not add up is
-   reported and NOT added. The ledger is kept in the Contractor Inv folder itself
-   (Khaled, Dec 2026): it is read from there, saved back there and used straight
-   away. If it cannot be saved (open in Excel, no permission) it is downloaded.
-   Invoices and Inv. Process are only read.
+   The source is the invoice file that goes to the contractor (Khaled, Dec 2026).
+   Inv. Process belongs to cost control and is not read.
+     1. Scan the Contractor Inv folder (POC / RF-TX). An invoice's identity is its
+        title, e.g. "El Khayal (Inv 336) (VF 267 - New)"; "Draft 43" = not final.
+     2. Its deducted expense rows are the Date | Site ID | Job Code | Cost/Site …
+        table beside the invoice, or else the one on another sheet.
+     3. Invoices that are not in the ledger yet are listed with a tick box. Final
+        invoices are ticked; drafts and anything doubtful are not.
+     4. "Save" appends the ticked ones to Invoice-Deductions….xlsx, which is kept
+        in the Contractor Inv folder. If it cannot be saved there (open in Excel,
+        no permission) it is downloaded.
+   Invoice files are only read.
    ============================================================ */
 (function () {
 'use strict';
 
 const $ = id => document.getElementById(id);
-const TOLERANCE = 3;                    // LE — totals in Inv. Process are often rounded
 const READ_TIMEOUT_MS = 60000;          // online-only Dropbox files are downloaded on read
 const MAX_DEPTH = 8;
 
@@ -49,37 +45,36 @@ function contractorOf(v) {
 const numbersIn = v => (String(v ?? '').match(/\d+/g) || []).map(Number);
 
 // ---------------------------------------------------------------------------
-// Control list — Inv. Process
+// Which invoice is this file?
+//   { no: 336 | 'Draft 43' | null, draft: bool, vf, age }
 // ---------------------------------------------------------------------------
-function readControl(wb) {
-  const out = [];
-  for (const name of wb.SheetNames) {
-    const contractor = contractorOf(name);
-    if (!contractor) continue;
-    const all = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: null, raw: true });
-    const h = all.findIndex(r => r && r.some(c => low(c).startsWith('draft no')) && r.some(c => low(c) === 'deduction'));
-    if (h < 0) continue;
-    const t = all[h].map(low);
-    const col = fn => t.findIndex(fn);
-    const c = { draft: col(x => x.startsWith('draft no')), value: col(x => x === 'value'), vf: col(x => x.startsWith('vf inv')),
-                portal: col(x => x.startsWith('portal')), age: col(x => x.startsWith('new')), type: col(x => x === 'type'), ded: col(x => x === 'deduction') };
-    for (const r of all.slice(h + 1)) {
-      if (!r || r[c.draft] == null || r[c.value] == null) continue;
-      const get = k => (c[k] >= 0 ? r[c[k]] : null);
-      out.push({ contractor, draft: get('draft'), vf: get('vf'), portal: get('portal'), age: text(get('age')), type: text(get('type')), ded: get('ded') });
-    }
-  }
-  return out;
+function identify(path, title) {
+  const parts = path.split('/'), file = parts[parts.length - 1].replace(/\.xls\w$/i, '');
+  const VF = /vf[^a-z0-9]*(?:inv[^a-z0-9]*)?(\d+)/i;
+  const number = v => {
+    const s = v.replace(new RegExp(VF.source, 'ig'), ' ');
+    const draft = s.match(/draft[^0-9]{0,6}(\d+)/i), inv = s.match(/n[vr][^0-9]{0,6}(\d+)/i), bare = s.match(/\(\s*(\d+)\s*\)/);
+    return inv ? { no: Number(inv[1]), draft: false } : draft ? { no: 'Draft ' + Number(draft[1]), draft: true }
+         : bare ? { no: Number(bare[1]), draft: false } : null;
+  };
+  // The title decides; without a number there, the file name only makes it a draft
+  const named = number(title) || (n => n && { ...n, draft: true })(number(file)) || { no: null, draft: true };
+  const inTitle = title.match(VF);
+  const folder = parts.slice(0, -1).filter(p => /vf|inv/i.test(p)).flatMap(numbersIn);
+  const vf = folder.length === 1 ? folder[0] : inTitle ? Number(inTitle[1]) : folder[0] ?? null;
+  const age = (title + ' ' + file).match(/\b(old|new)\b(?!\s*plan)/i);
+  return { ...named, vf, age: age ? age[1][0].toUpperCase() + age[1].slice(1).toLowerCase() : '' };
 }
-const invoiceNo = c => (text(c.portal) ? c.portal : 'Draft ' + text(c.draft));
 
 // ---------------------------------------------------------------------------
 // Deduction tables of one invoice workbook
 // ---------------------------------------------------------------------------
 function readTables(wb) {
   const out = [];
-  for (const name of wb.SheetNames) {
+  wb.SheetNames.forEach((name, sheetNo) => {
+    if (/already/i.test(name)) return;            // the app's own list of rows it skipped
     const all = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: null, raw: true });
+    const cancelled = all.flat().find(v => typeof v === 'string' && /cancel/i.test(v)) || '';
     all.forEach((head, i) => {
       if (!head) return;
       const t = Array.from(head, low);
@@ -95,26 +90,25 @@ function readTables(wb) {
           rows.push({ day: window.ConDeductions.daySerial(date), site: text(site), jc: text(jc), cost,
                       cat: text(cat), sub: text(sub), coord: text(coord), comment: comment >= 0 ? text(r[comment]) : '' });
         }
-        if (rows.length) out.push({ sheet: name, rows, total: rows.reduce((s, r) => s + r.cost, 0) });
+        out.push({ sheet: name, beside: sheetNo === 0, cancelled: text(cancelled), rows, total: rows.reduce((s, r) => s + r.cost, 0) });
       });
     });
-  }
+  });
   return out;
 }
-// Title cells above the invoice table, e.g. "Upper Telecom (364) - VF Inv (42)"
+// The table beside the invoice wins, even when it is empty (= no deductions): a
+// second sheet is then usually left over from the file this one was copied from.
+function pickTable(tables) {
+  const beside = tables.filter(t => t.beside);
+  if (beside.length) return beside.find(t => t.rows.length) || null;
+  const filled = tables.filter(t => t.rows.length);
+  return filled.find(t => /deduc/i.test(t.sheet)) || filled[0] || null;
+}
+// Title above the invoice table, e.g. "Upper Telecom (364) - VF Inv (42)"
 function titleOf(wb) {
   const all = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: null, raw: true });
-  return all.slice(0, 4).flat().filter(v => typeof v === 'string' && contractorOf(v)).join(' ');
-}
-
-// How well a file fits an invoice: its number in the file name / title, and the VF invoice in the folder / title
-function fitScore(file, c, title) {
-  const parts = file.path.split('/');
-  const nums = new Set(numbersIn(parts[parts.length - 1]).concat(numbersIn(title)));
-  const folders = new Set(parts.slice(0, -1).flatMap(numbersIn).concat(numbersIn(title)));
-  const own = [c.portal, c.draft].some(n => numbersIn(n).some(x => nums.has(x)));
-  const vf  = numbersIn(c.vf).some(x => folders.has(x));
-  return (own ? 2 : 0) + (vf ? 2 : 0);
+  const top = all.slice(0, 4).flat().filter(v => typeof v === 'string');
+  return text(top.filter(v => /\d/.test(v) && (contractorOf(v) || /inv|draft/i.test(v)))[0] || '');
 }
 
 // ---------------------------------------------------------------------------
@@ -149,78 +143,89 @@ function alignRows(rows, ledgerRows, expenses) {
 }
 
 // ---------------------------------------------------------------------------
-// Compare the control list with the ledger and collect the missing invoices
+// Find the invoices that are not in the ledger yet
 //   files — [{ path, mtime, read: async () => ArrayBuffer }]
+//   → { found: [invoice with rows, tick, notes], empty: [no deduction rows], changed: [in the ledger with another total], unread }
 // ---------------------------------------------------------------------------
-async function collect(files, ledger, expenses, onProgress) {
+async function scan(files, ledger, expenses, onProgress) {
   onProgress = onProgress || (() => {});
-  const procs = files.filter(f => /(^|\/)inv\.? ?process/i.test(f.path) && !/\bold\b/i.test(f.path)).sort((a, b) => b.mtime - a.mtime);
-  if (!procs.length) throw new Error('"Inv. Process" workbook not found. Pick the Contractor Inv folder itself, not POC or RF-TX.');
-  const control = readControl(XLSX.read(await procs[0].read(), { type: 'array' }));
-  if (!control.length) throw new Error('No invoices found in "' + procs[0].path + '".');
+  const books = files.filter(f => /(^|\/)(POC|RF-TX)\//i.test(f.path) && !/(^|\/)retro\//i.test(f.path) && contractorOf(f.path));
+  if (!books.length) throw new Error('No contractor invoices found. Pick the Contractor Inv folder itself, not POC or RF-TX.');
 
-  const inLedger = new Set((ledger ? ledger.rows : []).map(l => (contractorOf(l.contractor) || l.contractor) + '|' + low(l.conInv)));
-  const report = [], todo = [];
-  for (const c of control) {
-    const has = n => inLedger.has(c.contractor + '|' + low(n));
-    const line = { ...c, invoice: invoiceNo(c), rows: 0, total: null, file: '', note: '' };
-    report.push(line);
-    if ((text(c.portal) && has(c.portal)) || has('Draft ' + text(c.draft))) line.status = 'in ledger';
-    else if (c.ded == null || text(c.ded) === '') { line.status = 'waiting'; line.note = 'No deduction amount in Inv. Process yet'; }
-    else if (typeof c.ded !== 'number' || !c.ded) line.status = 'none';
-    else if (/retro/i.test(c.type)) { line.status = 'none'; line.note = 'Retro share, not expenses'; }
-    else todo.push(line);
-  }
-
-  const invoices = files.filter(f => /(^|\/)(POC|RF-TX)\//i.test(f.path) && /\.xls[xmb]$/i.test(f.path));
-  const opened = new Map();
-  const open = async f => {
-    if (!opened.has(f)) {
-      try {
-        const wb = XLSX.read(await f.read(), { type: 'array', cellDates: true });
-        opened.set(f, { title: titleOf(wb), tables: readTables(wb) });
-      } catch (e) { opened.set(f, { title: '', tables: [], error: (e && e.message) || String(e) }); }
-    }
-    return opened.get(f);
+  const all = [], unread = [];
+  let done = 0;
+  const openOne = async f => {
+    try {
+      const wb = XLSX.read(await f.read(), { type: 'array', cellDates: true });
+      all.push({ path: f.path, dir: f.path.replace(/[^/]*$/, ''), name: f.path.split('/').pop(), mtime: f.mtime,
+                 contractor: contractorOf(f.path), ...identify(f.path, titleOf(wb)), table: pickTable(readTables(wb)) });
+    } catch (e) { unread.push(f.path + ' (' + ((e && e.message) || e) + ')'); }
+    onProgress('Reading invoices… ' + (++done) + ' of ' + books.length);
   };
+  const queue = books.slice();
+  await Promise.all(Array.from({ length: 6 }, async () => { while (queue.length) await openOne(queue.shift()); }));
 
-  const added = [];
-  let n = 0;
-  for (const line of todo) {
-    onProgress('Reading invoices… ' + (++n) + ' of ' + todo.length + ' (' + line.contractor + ' ' + line.invoice + ')');
-    const cands = [], unread = [];
-    for (const f of invoices.filter(x => contractorOf(x.path) === line.contractor)) {
-      const quick = fitScore(f, line, '');
-      if (!quick) continue;
-      const o = await open(f);
-      if (o.error) { unread.push(f.path + ' (' + o.error + ')'); continue; }
-      const score = fitScore(f, line, o.title);
-      o.tables.forEach(t => cands.push({ f, t, score, diff: Math.abs(t.total - line.ded) }));
-    }
-    const fits = cands.filter(x => x.diff < TOLERANCE).sort((a, b) => b.score - a.score || b.f.mtime - a.f.mtime || a.diff - b.diff);
-    if (fits.length) {
-      const { f, t } = fits[0];
-      const rows = t.rows.map(r => ({ ...r, contractor: line.contractor, vf: line.vf, conInv: line.invoice, age: line.age }));
-      added.push(...rows);
-      Object.assign(line, { status: 'added', rows: rows.length, total: r2(t.total), file: f.path, mine: rows });
-    } else {
-      line.status = 'check';
-      const near = cands.sort((a, b) => b.score - a.score || a.diff - b.diff)[0];
-      line.note = unread.length ? 'Could not read ' + unread.join('; ')
-        : near ? 'Rows found add up to ' + r2(near.t.total).toLocaleString() + ', not ' + r2(line.ded).toLocaleString()
-        : 'No deduction rows found in its invoice file';
-      if (near) line.file = near.f.path;
-    }
+  // newest version of each invoice; a draft gives way to the final file made from it
+  all.sort((a, b) => b.mtime - a.mtime || (a.path < b.path ? -1 : 1));
+  const seen = new Set();
+  const latest = all.filter(i => {
+    if (i.no == null) return true;
+    const k = i.contractor + '|' + i.no;
+    return !seen.has(k) && seen.add(k);
+  }).filter(i => !(i.draft && all.some(o => !o.draft && o.dir === i.dir && o.contractor === i.contractor &&
+                                            numbersIn(o.name).some(n => numbersIn(i.name).includes(n)))));
+
+  // some early invoices were still titled "Draft (258)" with their real number
+  const inLedger = new Set((ledger ? ledger.rows : []).map(l => (contractorOf(l.contractor) || l.contractor) + '|' + low(l.conInv)));
+  const known = i => i.no != null && (inLedger.has(i.contractor + '|' + low(i.no)) ||
+    (i.draft && numbersIn(i.no)[0] >= 200 && inLedger.has(i.contractor + '|' + numbersIn(i.no)[0])));
+  const fresh = latest.filter(i => !known(i));
+
+  // rows deducted before: more times than the expense exists (or at all, without the expenses file)
+  const CD = window.ConDeductions;
+  const print = (combo, r) => [r.day, combo, r2(r.cost).toFixed(2), low(r.cat)].join('|');
+  const tally = list => list.reduce((m, k) => m.set(k, (m.get(k) || 0) + 1), new Map());
+  const before = tally((ledger ? ledger.rows : []).map(l => print(l.combo, l)));
+  const exist  = tally((expenses ? expenses.rows : []).map(e => print(e.combo, e)));
+
+  // invoices already in the ledger whose file was changed afterwards: only reported
+  const changed = [];
+  for (const i of latest) {
+    if (i.draft || !i.table || i.table.cancelled || !known(i)) continue;
+    const was = r2(ledger.rows.filter(l => (contractorOf(l.contractor) || l.contractor) === i.contractor && low(l.conInv) === low(i.no)).reduce((s, l) => s + l.cost, 0));
+    if (Math.abs(was - i.table.total) > 3) changed.push({ contractor: i.contractor, no: i.no, path: i.path, was, now: r2(i.table.total) });
   }
-  const aligned = alignRows(added, ledger ? ledger.rows : [], expenses);
-  report.forEach(l => { if (l.mine) { l.total = r2(l.mine.reduce((s, r) => s + r.cost, 0)); delete l.mine; } });
-  return { report, added, aligned };
+
+  const found = [], empty = [];
+  for (const i of fresh) {
+    if (!i.table) { empty.push(i); continue; }
+    const rows = i.table.rows.map(r => ({ ...r, contractor: i.contractor, vf: i.vf, conInv: i.no, age: i.age }));
+    alignRows(rows, ledger ? ledger.rows : [], expenses);
+    const mine = new Map();
+    const again = rows.filter(r => {
+      const k = print(CD.comboKey(r.site, r.jc), r);
+      mine.set(k, (mine.get(k) || 0) + 1);
+      return before.has(k) && before.get(k) + mine.get(k) > (exist.get(k) || 0);
+    });
+    if (i.no == null && again.length * 2 > rows.length) continue;   // side files of invoices added earlier
+    const notes = [];
+    if (i.no == null) notes.push('No invoice number in the title');
+    else if (i.draft) notes.push('Still a draft: the title has no invoice number (Inv …)');
+    if (i.table.cancelled) notes.push('The sheet says: ' + i.table.cancelled);
+    if (again.length) notes.push(again.length + ' of ' + rows.length + ' rows are already in the ledger (' + r2(again.reduce((s, r) => s + r.cost, 0)).toLocaleString() + ')');
+    const oddSheet = !i.table.beside && !/deduc/i.test(i.table.sheet);
+    if (!i.table.beside) notes.push('Rows taken from sheet "' + i.table.sheet.trim() + '"');
+    found.push({ ...i, rows, total: r2(rows.reduce((s, r) => s + r.cost, 0)), notes,
+                 canAdd: i.no != null, tick: !i.draft && !i.table.cancelled && !oddSheet && again.length < rows.length });
+  }
+  return { found, empty, changed, unread };
 }
 
 // ---------------------------------------------------------------------------
 // Workbook — the loaded ledger with the new rows appended, or a new one
 // ---------------------------------------------------------------------------
-async function writeLedger(ledgerBuf, result) {
+async function writeLedger(ledgerBuf, invoices) {
+  const added = invoices.flatMap(i => i.rows);
   const CD = window.ConDeductions;
   const wb = new ExcelJS.Workbook();
   if (ledgerBuf) await wb.xlsx.load(ledgerBuf);
@@ -248,7 +253,7 @@ async function writeLedger(ledgerBuf, result) {
   let last = headRow;
   for (let i = headRow + 1; i <= ws.rowCount; i++) if (text(ws.getRow(i).getCell(cols.site).value)) last = i;
   const thin = { style: 'thin', color: { argb: 'FFBFBFBF' } };
-  for (const r of result.added) {
+  for (const r of added) {
     const row = ws.getRow(++last);
     const vals = { ...r, day: r.day == null ? null : new Date(Date.UTC(1899, 11, 30) + r.day * 86400000),
                    site: /^[1-9]\d*$/.test(r.site) ? Number(r.site) : r.site, concat: r.site + '-' + r.jc };
@@ -266,15 +271,12 @@ async function writeLedger(ledgerBuf, result) {
   const old = wb.getWorksheet('Last Update');
   if (old) wb.removeWorksheet(old.id);
   const up = wb.addWorksheet('Last Update', { views: [{ state: 'frozen', ySplit: 1 }] });
-  up.addRow(['Contractor', 'Draft No.', 'Contractor Invoice', 'VF INV', 'Deduction in Inv. Process', 'Added to ledger', 'Rows', 'Result', 'Note', 'File']);
+  up.addRow(['Contractor', 'Contractor Invoice', 'VF INV', 'Old/New', 'Rows', 'Total', 'Note', 'File']);
   up.getRow(1).font = { bold: true };
-  [15, 9, 12, 10, 16, 14, 8, 22, 60, 80].forEach((w, i) => { up.getColumn(i + 1).width = w; });
-  result.report.filter(l => l.status === 'added' || l.status === 'check' || l.status === 'waiting')
-    .forEach(l => up.addRow([l.contractor, l.draft, l.invoice, l.vf, l.ded, l.total, l.rows || null, RESULT_TEXT[l.status], l.note, l.file]));
+  [15, 12, 10, 9, 8, 14, 60, 80].forEach((w, i) => { up.getColumn(i + 1).width = w; });
+  invoices.forEach(i => up.addRow([i.contractor, i.no, i.vf, i.age, i.rows.length, i.total, i.notes.join(' · '), i.path]));
   return wb.xlsx.writeBuffer();
 }
-const RESULT_TEXT = { added: 'Added', check: 'Not added — check', waiting: 'Not added — no amount yet' };
-
 // The ledger kept in the folder itself (not in a subfolder): the newest one
 const LEDGER_FILE = /^invoice-deductions[^/]*\.xls[xm]$/i;
 const folderLedger = files => files.filter(f => LEDGER_FILE.test(f.path)).sort((a, b) => b.mtime - a.mtime)[0] || null;
@@ -319,16 +321,35 @@ const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').re
 const money = n => (typeof n === 'number' ? n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '');
 function setStatus(msg) { const el = $('con-led-status'); if (el) el.textContent = msg; }
 
-function renderReport(result) {
+let _scan = null;                       // { dir, kept, ledgerBuf, ledger, expenses, found }
+
+function renderFound(result) {
   const box = $('con-led-report');
-  const order = { check: 0, added: 1, waiting: 2 };
-  const rows = result.report.filter(l => l.status in order).sort((a, b) => order[a.status] - order[b.status]);
-  box.innerHTML = !rows.length ? '' :
-    '<table><thead><tr><th>Contractor</th><th>Invoice</th><th>VF Inv</th><th>Inv. Process</th><th>Added</th><th>Rows</th><th>Result</th></tr></thead><tbody>' +
-    rows.map(l => '<tr class="con-led-' + l.status + '"><td>' + esc(l.contractor) + '</td><td>' + esc(l.invoice) + '</td><td>' + esc(l.vf) +
-      '</td><td>' + money(l.ded) + '</td><td>' + money(l.total) + '</td><td>' + (l.rows || '') +
-      '</td><td title="' + esc(l.file) + '">' + esc(RESULT_TEXT[l.status] + (l.note ? ': ' + l.note : '')) + '</td></tr>').join('') + '</tbody></table>';
+  const list = result.found.map((i, k) =>
+    '<tr' + (i.tick ? '' : ' class="con-led-check"') + '><td><input type="checkbox" data-k="' + k + '"' + (i.tick ? ' checked' : '') + (i.canAdd ? '' : ' disabled') +
+    ' aria-label="Add ' + esc(i.contractor + ' ' + (i.no ?? '')) + '"></td><td>' + esc(i.contractor) + '</td><td>' + esc(i.no ?? '—') + '</td><td>' + esc(i.vf) +
+    '</td><td class="num">' + i.rows.length + '</td><td class="num">' + money(i.total) + '</td><td title="' + esc(i.path) + '">' + esc(i.name) +
+    (i.notes.length ? '<div class="con-ded-note">' + esc(i.notes.join(' · ')) + '</div>' : '') + '</td></tr>').join('');
+  box.innerHTML =
+    (list ? '<table><thead><tr><th></th><th>Contractor</th><th>Invoice</th><th>VF Inv</th><th>Rows</th><th>Deductions</th><th>File</th></tr></thead><tbody>' + list + '</tbody></table>' +
+            '<button id="btn-con-led-save" class="btn-primary"></button>' : '') +
+    (result.changed.length ? '<p class="con-ded-note">Already in the ledger, but the invoice file now has another total (not changed in the ledger): ' +
+      esc(result.changed.map(c => c.contractor + ' ' + c.no + ' ledger ' + money(c.was) + ', file ' + money(c.now)).join('; ')) + '</p>' : '') +
+    (result.unread.length ? '<p class="con-ded-note">Could not be read: ' + esc(result.unread.join('; ')) + '</p>' : '') +
+    (result.empty.length ? '<details class="con-ded-note"><summary>' + result.empty.length + ' other files have no deduction rows</summary>' +
+      result.empty.map(i => esc(i.contractor + ' ' + (i.no ?? '') + ': ' + i.path)).join('<br>') + '</details>' : '');
+  if (!list) return;
+  const save = $('btn-con-led-save');
+  const refresh = () => {
+    const t = ticked();
+    save.disabled = !t.length;
+    save.textContent = 'Save ' + t.length + ' invoice' + (t.length === 1 ? '' : 's') + ' to the ledger (' + money(t.reduce((s, i) => s + i.total, 0)) + ')';
+  };
+  box.querySelectorAll('input[data-k]').forEach(cb => cb.addEventListener('change', refresh));
+  save.addEventListener('click', saveTicked);
+  refresh();
 }
+const ticked = () => [...$('con-led-report').querySelectorAll('input[data-k]:checked')].map(cb => _scan.found[Number(cb.dataset.k)]);
 function download(buf, name) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
@@ -351,6 +372,7 @@ async function saveTo(dir, name, buf) {
 async function run() {
   const btn = $('btn-con-led-build');
   btn.disabled = true;
+  _scan = null;
   $('con-led-report').innerHTML = '';
   try {
     setStatus('Pick the Contractor Inv folder…');
@@ -358,29 +380,47 @@ async function run() {
     const kept = folderLedger(files);
     if (kept) window.ConDeductions.loadLedger(await kept.read(), kept.path);   // the folder's ledger is the one to extend
     const { ledger, ledgerBuf, expenses } = window.ConDeductions.sources();
-    const result = await collect(files, ledger, expenses, setStatus);
-    renderReport(result);
-    const count = s => result.report.filter(l => l.status === s).length;
-    const rest = (count('check') ? ' ' + count('check') + ' not added, see the list below.' : '') +
-                 (count('waiting') ? ' ' + count('waiting') + ' have no deduction amount in Inv. Process yet.' : '');
-    if (!result.added.length) { setStatus('No new deductions to add.' + rest); return; }
-    const buf = await writeLedger(ledgerBuf, result);
-    const name = (ledger ? ledger.file.replace(/\.xls\w$/i, '') : 'Invoice-Deductions ' + new Date().getFullYear()) + '.xlsx';
-    window.ConDeductions.loadLedger(buf, name);
-    const saved = await saveTo(dir, name, buf);
-    if (!saved) download(buf, name);
-    setStatus('✅ Added ' + result.added.length.toLocaleString() + ' rows from ' + count('added') + ' invoices. The new ledger is in use now and was ' +
-      (saved ? 'saved in ' + dir.name + ' as ' + name + '.'
-             : 'downloaded as ' + name + ' because it could not be saved in the folder (is it open in Excel?). Move it to the Contractor Inv folder.') + (expenses ? '' : ' Dates and amounts were not compared with Total Expense because the expenses file is not loaded.') + rest);
+    const result = await scan(files, ledger, expenses, setStatus);
+    _scan = { dir, kept, ledger, ledgerBuf, expenses, found: result.found };
+    renderFound(result);
+    setStatus((result.found.length ? result.found.length + ' invoice(s) with deductions are not in the ledger yet. Tick the ones that are final, then save.'
+                                   : 'Every invoice with deduction rows is already in the ledger.') +
+      (ledger ? '' : ' No ledger was found in the folder, so a new one will be made.') +
+      (expenses ? '' : ' Load the Analysis Tool file first if you want dates and amounts compared with Total Expense.'));
   } catch (e) {
     setStatus(e && e.name === 'AbortError' ? '' : '✖ ' + ((e && e.message) || e));
   } finally {
     btn.disabled = false;
   }
 }
+
+async function saveTicked() {
+  const invoices = ticked();
+  const { dir, kept, ledger, ledgerBuf } = _scan;
+  $('btn-con-led-save').disabled = true;
+  try {
+    if (dir && kept) {                            // someone may have edited the ledger since the scan
+      const now = await (await dir.getFileHandle(kept.path)).getFile();
+      if (now.lastModified !== kept.mtime) throw new Error('The ledger file changed after the scan. Click "Add new invoices to the ledger" again.');
+    }
+    const buf = await writeLedger(ledgerBuf, invoices);
+    const name = (ledger ? ledger.file.replace(/\.xls\w$/i, '') : 'Invoice-Deductions ' + new Date().getFullYear()) + '.xlsx';
+    const saved = await saveTo(dir, name, buf);
+    if (!saved) download(buf, name);
+    window.ConDeductions.loadLedger(buf, name);
+    $('con-led-report').innerHTML = '';
+    setStatus('✅ Added ' + invoices.reduce((s, i) => s + i.rows.length, 0).toLocaleString() + ' rows from ' + invoices.map(i => i.contractor + ' ' + i.no).join(', ') +
+      '. The ledger was ' + (saved ? 'saved in ' + dir.name + ' as ' + name + ' and is in use now.'
+        : 'downloaded as ' + name + ' because it could not be saved in the folder (is it open in Excel?). Move it to the Contractor Inv folder.'));
+    _scan = null;
+  } catch (e) {
+    setStatus('✖ ' + ((e && e.message) || e));
+    $('btn-con-led-save').disabled = false;
+  }
+}
 const btn = $('btn-con-led-build');
 if (btn) btn.addEventListener('click', run);
 
-window.LedgerBuilder = { collect, writeLedger, contractorOf, folderLedger };
+window.LedgerBuilder = { scan, writeLedger, identify, contractorOf, folderLedger };
 
 })();

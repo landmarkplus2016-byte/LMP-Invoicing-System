@@ -2068,6 +2068,7 @@ details.tsrval-folder-section {
 #fac-card-mails .acc-link-btn { margin-top: 0.25rem; }
 .con-led-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; margin-top: 1rem; }
 .con-led-row .con-ded-note { flex: 1 1 320px; }
-.con-led-report { max-height: 320px; overflow: auto; margin-top: 0.5rem; }
+.con-led-report { max-height: 460px; overflow: auto; margin-top: 0.5rem; }
 .con-led-report:empty { display: none; }
-.con-led-report .con-led-check td { background: #fff3a3; }
+.con-led-report .con-led-check td { background: #fff8d6; }
+.con-led-report .btn-primary { margin: 0.75rem 0; }
