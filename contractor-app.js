@@ -10,13 +10,6 @@
 const CONTRACTOR_LIST = ['Connect', 'DAM Tel', 'El-Khayal', 'New Plan', 'Upper Telecom'];
 
 // ---------------------------------------------------------------------------
-// State
-// ---------------------------------------------------------------------------
-let _wb     = null;   // loaded workbook
-let _groups = null;   // Map<contractorName, row[]>
-let _owners2026 = null; // Map<SiteID|JobCode, Set<contractor>> — every tracking row, In-House included
-
-// ---------------------------------------------------------------------------
 // Name normalisation — Levenshtein-based fuzzy match to canonical list
 // ---------------------------------------------------------------------------
 function levenshtein(a, b) {
@@ -58,149 +51,6 @@ function addOwner(map, site, jc, contractor) {
 }
 
 // ---------------------------------------------------------------------------
-// File picker
-// ---------------------------------------------------------------------------
-document.getElementById('btn-pick-con-track').addEventListener('click', () => {
-  document.getElementById('con-track-input').click();
-});
-
-document.getElementById('con-track-input').addEventListener('change', async (e) => {
-  clearConError();
-  const file = e.target.files[0];
-  if (!file) return;
-  conFileProgress(true);
-  try {
-    const buf = await file.arrayBuffer();
-    _wb = XLSX.read(buf, { type: 'array', cellDates: true });
-    document.getElementById('con-track-filename').textContent = file.name;
-    document.getElementById('card-con-track').classList.add('loaded');
-    conFileProgress(false);
-    await triggerAnalysis();
-  } catch (err) {
-    conFileProgress(false);
-    showConError('Failed to open file: ' + err.message);
-  }
-});
-
-// ---------------------------------------------------------------------------
-// Analysis
-// ---------------------------------------------------------------------------
-async function triggerAnalysis() {
-  clearConError();
-  conLoading(true);
-  document.getElementById('con-results').style.display = 'none';
-  await new Promise(r => setTimeout(r, 50));
-  try {
-    _groups = analyzeContractors();
-    renderSummary(_groups);
-    conLoading(false);
-    document.getElementById('con-results').style.display = 'block';
-    document.getElementById('con-results').scrollIntoView({ behavior: 'smooth' });
-  } catch (err) {
-    conLoading(false);
-    showConError(err.message || 'Unexpected error during analysis.');
-  }
-}
-
-function analyzeContractors() {
-  const sheet = _wb.Sheets['Invoicing Track'];
-  if (!sheet) throw new Error('Wrong file — expected a sheet named "Invoicing Track".');
-
-  const allRows  = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null });
-  const header   = allRows[3] ?? [];   // row 4 (0-indexed 3) is the header
-  const dataRows = allRows.slice(4);   // data from row 5 onward
-
-  // Detect columns by header name
-  let cJob = -1, cSite = -1, cFacing = -1, cLineItem = -1, cContractor2 = -1;
-  let cTaskDate = -1, cAcceptWeek = -1, cConInv = -1, cContractor = -1;
-
-  header.forEach((h, i) => {
-    const t = String(h ?? '').trim().toLowerCase();
-    if (t.includes('job code'))                                                   cJob         = i;
-    if (t.includes('logical site'))                                               cSite        = i;
-    if ((t === 'facing' || t.includes('facing')) && !t.includes('re'))           cFacing      = i;
-    if (t.includes('line item'))                                                  cLineItem    = i;
-    if (t.includes('task date'))                                                  cTaskDate    = i;
-    if (t.includes('acceptance week'))                                            cAcceptWeek  = i;
-    if (t.includes('contractor invoice'))                                         cConInv      = i;
-    // Contractor2 must be matched before Contractor to avoid false match
-    if (cContractor2 === -1 && t.includes('contractor') && t.includes('2') && !t.includes('invoice'))
-                                                                                  cContractor2 = i;
-    else if (t === 'contractor' || (t.includes('contractor') && !t.includes('invoice') && cContractor === -1))
-                                                                                  cContractor  = i;
-  });
-
-  cLineItem = 18; // always use col 18 — hardcoded same as TSR app for Invoicing Track
-  if (cTaskDate    < 0) throw new Error('Column "Task Date" not found in the Invoicing Track header row.');
-  if (cAcceptWeek  < 0) throw new Error('Column "Acceptance Week" not found.');
-  if (cConInv      < 0) throw new Error('Column "Contractor Invoice #" (or similar) not found.');
-  if (cContractor  < 0) throw new Error('Column "Contractor" not found.');
-  if (cContractor2 < 0) throw new Error('Column "Contractor2" (contractor portion) not found.');
-
-  function rowYear(val) {
-    if (val == null) return 0;
-    if (val instanceof Date) return val.getFullYear();
-    if (typeof val === 'number') {
-      // Excel date serial → JS date (Excel epoch offset 25569 days)
-      return new Date(Math.round((val - 25569) * 86400 * 1000)).getFullYear();
-    }
-    const d = new Date(String(val));
-    return isNaN(d) ? 0 : d.getFullYear();
-  }
-
-  function notBlank(v) { return v != null && String(v).trim() !== ''; }
-
-  const groups = new Map();
-  _owners2026 = new Map();
-  for (const row of dataRows) {
-    if (cSite >= 0 && cJob >= 0) addOwner(_owners2026, row[cSite], row[cJob], normalizeContractor(row[cContractor]));
-  }
-
-  for (const row of dataRows) {
-    if (rowYear(row[cTaskDate]) < 2026) continue;
-    if (!notBlank(row[cAcceptWeek]))    continue;
-    if (notBlank(row[cConInv]))         continue;  // skip rows where invoice # is already filled
-
-    const norm = normalizeContractor(row[cContractor]);
-    if (!norm || norm === 'In-House')   continue;
-
-    if (!groups.has(norm)) groups.set(norm, []);
-    groups.get(norm).push({
-      jobCode:  cJob      >= 0 ? String(row[cJob]      ?? '').trim() : '',
-      siteId:   cSite     >= 0 ? String(row[cSite]     ?? '').trim() : '',
-      facing:   cFacing   >= 0 ? String(row[cFacing]   ?? '').trim() : '',
-      lineItem: cLineItem >= 0 ? String(row[cLineItem] ?? '').trim() : '',
-      price:    parseAmount(row[cContractor2]),
-    });
-  }
-
-  if (groups.size === 0) {
-    throw new Error(
-      'No rows matched the criteria (Task Date ≥ 2026, Acceptance Week filled, ' +
-      'Contractor Invoice # blank) — or all matched rows belong to In-House.'
-    );
-  }
-  return groups;
-}
-
-// ---------------------------------------------------------------------------
-// Render summary table
-// ---------------------------------------------------------------------------
-function renderSummary(groups) {
-  document.getElementById('con-summary-tbody').innerHTML = summaryTableHtml('con-summary-tbody', groups, _owners2026);
-  const statusEl = document.getElementById('con-export-status');
-  statusEl.textContent = '';
-  statusEl.className = '';
-  document.getElementById('btn-export-con').disabled = false;
-}
-
-// ---------------------------------------------------------------------------
-// Export button
-// ---------------------------------------------------------------------------
-document.getElementById('btn-export-con').addEventListener('click', () =>
-  exportFiles('btn-export-con', 'con-export-status', _groups, _owners2026, null));
-
-// ---------------------------------------------------------------------------
 // Excel colour / style constants (ExcelJS ARGB format)
 // ---------------------------------------------------------------------------
 const FILL_BLUE  = fill('FF9BC2E6');  // header / title — light steel blue
@@ -237,10 +87,10 @@ function sumPrices(rows) {
 }
 
 // ---------------------------------------------------------------------------
-// Export All Files — shared by all four sub-tabs
+// Export All Files — shared by both sub-tabs
 //   One VF invoice in the list → each file is saved in its contractor folder
 //   (contractor-folders.js). Otherwise, or when that fails → downloaded.
-//   root — 'POC' | 'RF-TX' | null when the sub-tab can hold both
+//   root — 'POC' | 'RF-TX'
 // ---------------------------------------------------------------------------
 async function exportFiles(btnId, statusId, groups, owners, root) {
   if (!groups || !groups.size) return;
@@ -438,7 +288,7 @@ function styleTotalRow(ws, rowNum, totalStr) {
 }
 
 // ---------------------------------------------------------------------------
-// Deductions (contractor-deductions.js) — shared by all four sub-tabs
+// Deductions (contractor-deductions.js) — shared by both sub-tabs
 // ---------------------------------------------------------------------------
 function deductionsFor(name, rows, owners) {
   if (!window.ConDeductions || !ConDeductions.ready()) return null;
@@ -481,8 +331,6 @@ function summaryTableHtml(tbodyId, groups, owners) {
 
 // Re-draw every summary when the deduction files or ticked categories change
 document.addEventListener('con-ded-change', () => {
-  if (_groups)        renderSummary(_groups);
-  if (_allRows2)      renderCon2Summary(getCon2FilteredGroups());
   if (_allRowsTxRx)   renderTxRxSummary(getTxRxFilteredGroups());
   if (_allRowsPocCon) renderPocConSummary(getPocConFilteredGroups());
 });
@@ -490,28 +338,6 @@ document.addEventListener('con-ded-change', () => {
 // ---------------------------------------------------------------------------
 // UI helpers
 // ---------------------------------------------------------------------------
-function showConError(msg) {
-  const el = document.getElementById('con-error');
-  el.textContent  = msg;
-  el.style.display = 'block';
-  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-}
-
-function clearConError() {
-  const el = document.getElementById('con-error');
-  el.textContent  = '';
-  el.style.display = 'none';
-}
-
-function conLoading(on) {
-  document.getElementById('con-loading').style.display = on ? 'flex' : 'none';
-}
-
-function conFileProgress(on) {
-  const el = document.getElementById('con-track-progress');
-  if (el) el.style.display = on ? 'block' : 'none';
-}
-
 function esc(s) {
   return String(s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -765,203 +591,8 @@ function conPocFileProgress(on) {
 }
 
 // ===========================================================================
-// PRE-2026 SECTION — filter by VF Invoice #, export contractor files
-// ===========================================================================
-
-let _wb2      = null;
-let _allRows2 = null;  // all eligible rows (conInv blank, non-In-House)
-let _owners2   = null;
-
-// File picker
-document.getElementById('btn-pick-con2-track').addEventListener('click', () => {
-  document.getElementById('con2-track-input').click();
-});
-
-document.getElementById('con2-track-input').addEventListener('change', async (e) => {
-  clearCon2Error();
-  const file = e.target.files[0];
-  if (!file) return;
-  con2FileProgress(true);
-  try {
-    const buf = await file.arrayBuffer();
-    _wb2 = XLSX.read(buf, { type: 'array', cellDates: true });
-    document.getElementById('con2-track-filename').textContent = file.name;
-    document.getElementById('card-con2-track').classList.add('loaded');
-    con2FileProgress(false);
-    runCon2Analysis();
-  } catch (err) {
-    con2FileProgress(false);
-    showCon2Error('Failed to open file: ' + err.message);
-  }
-});
-
-function runCon2Analysis() {
-  clearCon2Error();
-  con2Loading(true);
-  document.getElementById('con2-results').style.display = 'none';
-  setTimeout(() => {
-    try {
-      _allRows2 = extractCon2Rows();
-      populateCon2Filter(_allRows2);
-      renderCon2Summary(getCon2FilteredGroups());
-      con2Loading(false);
-      document.getElementById('con2-results').style.display = 'block';
-      document.getElementById('con2-results').scrollIntoView({ behavior: 'smooth' });
-    } catch (err) {
-      con2Loading(false);
-      showCon2Error(err.message || 'Unexpected error during analysis.');
-    }
-  }, 50);
-}
-
-function extractCon2Rows() {
-  const sheet = _wb2.Sheets['Invoicing Track'];
-  if (!sheet) throw new Error('Wrong file — expected a sheet named "Invoicing Track".');
-
-  const allRows  = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null });
-  const header   = allRows[3] ?? [];
-  const dataRows = allRows.slice(4);
-
-  let cJob = -1, cSite = -1, cFacing = -1, cContractor2 = -1;
-  let cConInv = -1, cContractor = -1, cVfInvoice = -1;
-
-  header.forEach((h, i) => {
-    const t = String(h ?? '').trim().toLowerCase();
-    if (t.includes('job code'))                                                      cJob         = i;
-    if (t.includes('logical site'))                                                  cSite        = i;
-    if ((t === 'facing' || t.includes('facing')) && !t.includes('re'))              cFacing      = i;
-    if (t.includes('contractor invoice'))                                            cConInv      = i;
-    if (t.includes('vf invoice') && !t.includes('date'))                            cVfInvoice   = i;
-    // Contractor2 must be matched before Contractor to avoid false match
-    if (cContractor2 === -1 && t.includes('contractor') && t.includes('2') && !t.includes('invoice'))
-                                                                                     cContractor2 = i;
-    else if (t === 'contractor' || (t.includes('contractor') && !t.includes('invoice') && cContractor === -1))
-                                                                                     cContractor  = i;
-  });
-
-  const cLineItem = 18;  // always col 18, same as other apps
-  if (cConInv      < 0) throw new Error('Column "Contractor Invoice #" not found.');
-  if (cContractor  < 0) throw new Error('Column "Contractor" not found.');
-  if (cVfInvoice   < 0) throw new Error('Column "VF Invoice #" not found.');
-  if (cContractor2 < 0) throw new Error('Column "Contractor2" (contractor portion) not found.');
-
-  function notBlank(v) { return v != null && String(v).trim() !== ''; }
-
-  const rows = [];
-  _owners2 = new Map();
-  for (const row of dataRows) {
-    if (cSite >= 0 && cJob >= 0) addOwner(_owners2, row[cSite], row[cJob], normalizeContractor(row[cContractor]));
-    if (notBlank(row[cConInv])) continue;  // skip already invoiced
-
-    const norm = normalizeContractor(row[cContractor]);
-    if (!norm || norm === 'In-House') continue;
-
-    rows.push({
-      jobCode:    cJob  >= 0 ? String(row[cJob]  ?? '').trim() : '',
-      siteId:     cSite >= 0 ? String(row[cSite] ?? '').trim() : '',
-      facing:     cFacing   >= 0 ? String(row[cFacing]   ?? '').trim() : '',
-      lineItem:   String(row[cLineItem] ?? '').trim(),
-      price:      parseAmount(row[cContractor2]),
-      contractor: norm,
-      vfInvoice:  String(row[cVfInvoice] ?? '').trim(),
-    });
-  }
-
-  if (rows.length === 0) {
-    throw new Error(
-      'No rows found with blank Contractor Invoice # and non-In-House contractor.'
-    );
-  }
-  return rows;
-}
-
-function populateCon2Filter(rows) {
-  const vfSet  = new Set();
-  const conSet = new Set();
-  rows.forEach(r => {
-    if (r.vfInvoice)  vfSet.add(r.vfInvoice);
-    if (r.contractor) conSet.add(r.contractor);
-  });
-  const dlVf  = document.getElementById('con2-filter-vf-list');
-  const dlCon = document.getElementById('con2-filter-contractor-list');
-  if (dlVf)  dlVf.innerHTML  = [...vfSet].sort().map(v => `<option value="${esc(v)}"></option>`).join('');
-  if (dlCon) dlCon.innerHTML = [...conSet].sort().map(v => `<option value="${esc(v)}"></option>`).join('');
-}
-
-document.getElementById('con2-filter-vf').addEventListener('input',         onCon2FilterChange);
-document.getElementById('con2-filter-contractor').addEventListener('input',  onCon2FilterChange);
-document.getElementById('btn-con2-clear-filter').addEventListener('click', () => {
-  document.getElementById('con2-filter-vf').value         = '';
-  document.getElementById('con2-filter-contractor').value = '';
-  onCon2FilterChange();
-});
-
-function onCon2FilterChange() {
-  if (!_allRows2) return;
-  renderCon2Summary(getCon2FilteredGroups());
-}
-
-function getCon2FilteredGroups() {
-  if (!_allRows2) return new Map();
-  const vf  = document.getElementById('con2-filter-vf').value.trim().toLowerCase();
-  const con = document.getElementById('con2-filter-contractor').value.trim().toLowerCase();
-  const filtered = _allRows2.filter(r => {
-    if (vf  && !String(r.vfInvoice  ?? '').toLowerCase().includes(vf))  return false;
-    if (con && !String(r.contractor ?? '').toLowerCase().includes(con)) return false;
-    return true;
-  });
-  const groups = new Map();
-  for (const row of filtered) {
-    if (!groups.has(row.contractor)) groups.set(row.contractor, []);
-    groups.get(row.contractor).push(row);
-  }
-  return groups;
-}
-
-function renderCon2Summary(groups) {
-  let grandTotal = 0, totalRows = 0;
-  for (const [, rows] of groups) {
-    grandTotal += sumPrices(rows);
-    totalRows  += rows.length;
-  }
-  document.getElementById('con2-summary-tbody').innerHTML      = summaryTableHtml('con2-summary-tbody', groups, _owners2);
-  document.getElementById('con2-stat-rows').textContent        = totalRows.toLocaleString();
-  document.getElementById('con2-stat-amount').textContent      = fmtPrice(grandTotal);
-  document.getElementById('con2-stat-contractors').textContent = groups.size.toString();
-  const statusEl = document.getElementById('con2-export-status');
-  statusEl.textContent = '';
-  statusEl.className   = '';
-  document.getElementById('btn-export-con2').disabled = groups.size === 0;
-}
-
-document.getElementById('btn-export-con2').addEventListener('click', () =>
-  exportFiles('btn-export-con2', 'con2-export-status', getCon2FilteredGroups(), _owners2, null));
-
-// UI helpers
-function showCon2Error(msg) {
-  const el = document.getElementById('con2-error');
-  el.textContent   = msg;
-  el.style.display = 'block';
-  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-}
-
-function clearCon2Error() {
-  const el = document.getElementById('con2-error');
-  el.textContent   = '';
-  el.style.display = 'none';
-}
-
-function con2Loading(on) {
-  document.getElementById('con2-loading').style.display = on ? 'flex' : 'none';
-}
-
-function con2FileProgress(on) {
-  const el = document.getElementById('con2-track-progress');
-  if (el) el.style.display = on ? 'block' : 'none';
-}
-
-// ===========================================================================
-// TX-RX TASKS SECTION — all non-In-House rows, no date or invoice # filter
+// TX-RX TASKS SECTION — every non-In-House row of the tracking, old and new alike.
+// Narrowed by the three filters and two tick boxes (not invoiced yet / accepted).
 // ===========================================================================
 
 let _wbTxRx      = null;
@@ -1018,7 +649,7 @@ function extractTxRxRows() {
   const dataRows = allRows.slice(4);
 
   let cJob = -1, cSite = -1, cFacing = -1, cContractor2 = -1;
-  let cContractor = -1, cVfInvoice = -1, cConInv = -1;
+  let cContractor = -1, cVfInvoice = -1, cConInv = -1, cAcceptWeek = -1;
 
   header.forEach((h, i) => {
     const t = String(h ?? '').trim().toLowerCase();
@@ -1027,6 +658,7 @@ function extractTxRxRows() {
     if ((t === 'facing' || t.includes('facing')) && !t.includes('re'))              cFacing      = i;
     if (t.includes('vf invoice') && !t.includes('date'))                            cVfInvoice   = i;
     if (t.includes('contractor invoice') && !t.includes('date'))                    cConInv      = i;
+    if (t.includes('acceptance week'))                                               cAcceptWeek  = i;
     if (cContractor2 === -1 && t.includes('contractor') && t.includes('2') && !t.includes('invoice'))
                                                                                      cContractor2 = i;
     else if (t === 'contractor' || (t.includes('contractor') && !t.includes('invoice') && cContractor === -1))
@@ -1038,6 +670,7 @@ function extractTxRxRows() {
   if (cVfInvoice   < 0) throw new Error('Column "VF Invoice #" not found.');
   if (cConInv      < 0) throw new Error('Column "Contractor Invoice #" not found.');
   if (cContractor2 < 0) throw new Error('Column "Contractor2" (contractor portion) not found.');
+  if (cAcceptWeek  < 0) throw new Error('Column "Acceptance Week" not found.');
 
   const rows = [];
   _ownersTxRx = new Map();
@@ -1055,6 +688,7 @@ function extractTxRxRows() {
       contractor: norm,
       vfInvoice:  String(row[cVfInvoice] ?? '').trim(),
       conInvoice: String(row[cConInv]    ?? '').trim(),
+      acceptWeek: String(row[cAcceptWeek] ?? '').trim(),
     });
   }
 
@@ -1074,6 +708,8 @@ const TXRX_FILTERS = [
 ];
 
 function txRxRowMatches(r, skipKey) {
+  if (r.conInvoice  && document.getElementById('contxrx-only-open').checked)     return false;
+  if (!r.acceptWeek && document.getElementById('contxrx-only-accepted').checked) return false;
   for (const [key, id] of TXRX_FILTERS) {
     if (key === skipKey) continue;
     const q = document.getElementById(id).value.trim().toLowerCase();
@@ -1102,10 +738,14 @@ function populateTxRxFilter(rows) {
 document.getElementById('contxrx-filter-vf').addEventListener('input',         onTxRxFilterChange);
 document.getElementById('contxrx-filter-contractor').addEventListener('input',  onTxRxFilterChange);
 document.getElementById('contxrx-filter-coninv').addEventListener('input',      onTxRxFilterChange);
+document.getElementById('contxrx-only-open').addEventListener('change',         onTxRxFilterChange);
+document.getElementById('contxrx-only-accepted').addEventListener('change',     onTxRxFilterChange);
 document.getElementById('btn-contxrx-clear-filter').addEventListener('click', () => {
   document.getElementById('contxrx-filter-vf').value         = '';
   document.getElementById('contxrx-filter-contractor').value = '';
   document.getElementById('contxrx-filter-coninv').value     = '';
+  document.getElementById('contxrx-only-open').checked       = false;
+  document.getElementById('contxrx-only-accepted').checked   = false;
   onTxRxFilterChange();
 });
 

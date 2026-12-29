@@ -15,9 +15,7 @@ All logic lives in the files below, loaded by `index.html` as plain `<script>` t
 | File | Purpose |
 |---|---|
 | `poc-app.js` | POC Invoice Prep — reads one Excel file, filters rows, exports styled XLSX |
-| `tsr-app.js` | TSR Sub Prep — reads two Excel files, cross-references them, exports XLSX |
 | `tsr-validation-app.js` | TSR Sub Validation — validates a TSR submission against Excel/PDF mail attachments |
-| `tsr-order-app.js` | TSR Sub Order — lists one TSR Sub#'s tasks in acceptance-mail order, capped by TSR qty, up to a target amount |
 | `tsr-core.js` | Shared TSR rules (`window.TSRCore`) — matching keys, distance bands, week parsing, mail reading, tracking + TSR file readers. Must load before `tsr-planner-app.js` |
 | `tsr-planner-app.js` | TSR Planner — readiness check of every Site + Job Code combo, oldest-first plan within the TSR Remaining, paste-ready blocks for the protected PO Break Down sheet, receiving template, mail folders, allocation list |
 | `tsr-newpo-app.js` | TSR Planner › **Plan a New PO** — Request Form quantities for a new TSR / PO up to a budget, what stays in the current TSR, sent-task ID list. Uses the files loaded in the Planner (`window.TSRPlanner`); must load after `tsr-planner-app.js` |
@@ -26,17 +24,17 @@ All logic lives in the files below, loaded by `index.html` as plain `<script>` t
 | `contractor-deductions.js` | Contractor Invoices › **Deductions** (`window.ConDeductions`) — fills each contractor file's Deduction sheet from the expenses file minus the deductions ledger. Must load before `contractor-app.js` |
 | `ledger-builder.js` | Contractor Invoices › Deductions › **Add new invoices to the ledger** (`window.LedgerBuilder`). Must load after `contractor-deductions.js` |
 | `contractor-folders.js` | Saves exported contractor files in `Contractor Inv › POC/RF-TX › VF › contractor` (`window.ContractorFolders`). Uses `LedgerBuilder.contractorOf`; must load after `ledger-builder.js`, before `contractor-app.js` |
-| `contractor-app.js` | Contractor Invoices — four sub-tabs (2026 Tasks, Pre-2026 Tasks, TX-RX Tasks, POC Invoices), generates one styled XLSX per contractor |
+| `contractor-app.js` | Contractor Invoices — two sub-tabs (TX-RX Tasks, POC Invoices), generates one styled XLSX per contractor |
 | `finance-app.js` | Finance Sheet — two sub-tabs (TX-RF Track, POC Tracking), filters by invoice numbers, exports styled XLSX |
 | `acceptance-check-app.js` | Acceptance Check — compares tracking line items for one week + area against the acceptance sheet (`Total` tab) and lists mismatches |
 | `fac-core.js` | FAC Check logic (`window.FACCore`, also `module.exports` for Node tests): mail body → FAC rows, sheet readers, comparison, system-file fill, report sheets |
 | `fac-check-app.js` | FAC Check tab UI (IDs `fac-*`) |
-| `styles.css` | All styling for all six tabs, sub-tab bars, and shared components |
+| `styles.css` | All styling for all tabs, sub-tab bars, and shared components |
 | `sw.js` | Service worker — caches app shell for offline use |
 
 All app files are wrapped in IIFEs to avoid global namespace collisions. They share two CDN libraries loaded in `index.html`:
 - **SheetJS** (`XLSX`) — reading all Excel formats (.xlsx, .xls, .xlsm, .xlsb, .csv)
-- **ExcelJS** — writing styled Excel output (all four export apps; TSR was migrated from SheetJS `writeFile` to ExcelJS to support header styling)
+- **ExcelJS** — writing styled Excel output (all export apps)
 
 Two additional libraries are loaded **on demand** (dynamic `import()` / script injection) only when needed:
 - **`@kenjiuno/msgreader`** (from `esm.sh`) — parses Outlook `.msg` email files to extract attachments
@@ -48,11 +46,11 @@ The app uses a **sidebar + main content** layout (not a top header + tab bar):
 
 - **`.sidebar`** (left, fixed width 230px) — `#0070C0` blue gradient background. Contains:
   - `.sidebar-header` — logo (`LMP Big Logo.jpg`) + brand title/subtitle
-  - `.sidebar-nav` — five `.nav-item` tab buttons (one per app)
+  - `.sidebar-nav` — the `.nav-item` tab buttons (one per app)
   - `.sidebar-footer` — **New Analysis** button (`#btn-refresh`) at the bottom; clicking it calls `window.location.reload()` to clear all state
 - **`.main-wrapper`** (right, flex:1) — ledger-paper background (`#eaf0f7`). Contains:
   - `.content-header` — white bar showing the current tab's page title (`#page-title`), updated by the tab-switching JS
-  - Five `.tab-panel` divs (one per app)
+  - The `.tab-panel` divs (one per app)
   - `<footer>` — navy blue (`#1a3a5c`) with white text
 
 **Color scheme:**
@@ -83,13 +81,13 @@ A **My Files** tab (`panel-sources`, IDs `src-*`) plus a gold **⚡ Load My File
 
 | id | Kind | Fills these inputs |
 |---|---|---|
-| `tracking` | file | `tracking-input`, `tsrval-input-trk`, `tso-input-track`, `tsp-input-track`, `con-track-input`, `con2-track-input`, `contxrx-track-input`, `fin-track-input`, `acc-input-track` |
-| `mails` | folder | `tso-input-folder`, `tsp-input-folder` (via `folderdrop`) |
+| `tracking` | file | `tsrval-input-trk`, `tsp-input-track`, `contxrx-track-input`, `fin-track-input`, `acc-input-track` |
+| `mails` | folder | `tsp-input-folder` (via `folderdrop`) |
 | `accsheet` | file | `acc-input-acc` |
 | `poc` | file | `fileInput` (POC tab), `con-poc-track-input`, `poc-track-input` |
 | `expenses` | file | `con-ded-exp-input` (Analysis Tool 2026 › `Total Expense`) |
 | `dedledger` | file | `con-ded-led-input` (Invoice-Deductions 2026 › `Deduction`) |
-| `tsrroot` | folder | the selected TSR file → `tsr-input`, `tsrval-input-tsr`, `tso-input-tsr`, `tsp-input-tsr`; its Sub folder's **numbered** sub-folders → `tsrval-input-folder` |
+| `tsrroot` | folder | the selected TSR file → `tsrval-input-tsr`, `tsp-input-tsr`; its Sub folder's **numbered** sub-folders → `tsrval-input-folder` |
 
 **TSR file choice** — `scanTsr()` lists every `.xlsb` up to `Root/<TSR#>/<Sub-n>/` (newest first) in `#src-tsr-select`; the choice is saved as `tsr:selected` (relative path), default = newest.
 
@@ -127,96 +125,6 @@ If both panels used the same class, the `querySelectorAll` in one panel's switch
 6a. `Contractor` output column (after VF Owner) is per step: Installation rows take **INST Contractor**, Migration rows take **MIGR Contractor**. Detection skips headers containing `invoice` or `portion` (`COL_EXCLUDE`) so `INST Contractor Invoice#` / `Contractor Portion ins` are never picked. A missing column only produces a warning.
 7. ExcelJS writes the output with colour-coded column headers (blue = tracking fields, green = acceptance fields, gold = financial fields) plus a merged total amount cell at row 1
 8. Date columns (Installation Date, Migration Date, FAC Date) are written as native Excel date values with format `dd-mmm-yy` — not as strings
-
-## TSR Sub Prep Data Flow (`tsr-app.js`)
-
-Requires **two** files loaded simultaneously before analysis runs:
-
-- **Tracking file (.xlsm)** — sheet `Invoicing Track`, header at row index 3 (row 4), data from row index 4.
-- **TSR file (.xlsb)** — sheet `Request Form - VF`, header row found by scanning any column for "item description".
-
-### Column Detection — Tracking File
-
-**All columns are detected purely by header name (first match, left-to-right). No hardcoded column numbers are used as defaults.** Required columns — a clear error listing missing columns is thrown if any are absent:
-
-| Column | Header pattern matched |
-|---|---|
-| Job Code | `includes('job code')` |
-| Logical Site ID | `includes('logical site')` |
-| Line Item | `=== 'line item'` or `=== 'line items'` (exact) |
-| FAC Date | `includes('fac date')` or `=== 'fac'` |
-| Acceptance Week | `includes('acceptance week')` |
-| New Total | `includes('new total')` |
-| Absolute Quantity | `includes('absolute')` + `includes('qty')` or `includes('quant')` |
-| Status | `=== 'status'` (exact) |
-
-Optional columns (export only, no error if absent): Distance, PO Status, Acceptance Status, VF Task Owner, Vendor, Site Option, Facing, Task Date, PRQ, Certificate, ID#, Comments.
-
-### Column Detection — TSR File
-
-Columns are also detected from the TSR header row after it is located. Fallbacks to original hardcoded positions if the header is not found:
-
-| Column | Header pattern | Fallback |
-|---|---|---|
-| Item Description | `includes('item description')` | col 6 |
-| Unit Price | `includes('unit price')` | col 12 |
-| Remaining Qty | `includes('remaining')` (excluding 'after') | col 50 |
-
-### Analysis Logic
-
-**Processing order: TSR file is read first**, then the tracking file. The TSR remaining quantities are fully loaded into `tsrMap` before any combo classification begins.
-
-**Row-level exclusions (applied before grouping):**
-- Rows where PO Status is filled → excluded (already submitted to a PO)
-- Rows where the Comments cell matches `/\buso\d*\b/i` → excluded (USO scope, not invoiced by LMP). Matches `USO`, `uso`, `USO1`, `uso2`, `USO123`, etc. but not words that merely contain "uso" (e.g. "cursor"). Comments column is optional — if not found the check is silently skipped.
-
-**Combo classification** — each (Job Code + Logical Site ID) group is classified using the `Status` column values (`Done`, `Assigned`, `Cancelled`):
-
-| Situation | Classification | Output status |
-|---|---|---|
-| All tasks Cancelled | Excluded silently | — |
-| Any task is `Assigned` | `some_assigned` | **FAC with some items assigned** |
-| All tasks `Done` but some missing FAC Date or Acceptance Week | `some_nfac` | **Some items FAC, some NFAC yet** |
-| All tasks `Done` + all have FAC Date + all have Acceptance Week | `eligible` | enters TSR allocation → **Can Submit** or **Need New PO** |
-
-Notes:
-- Cancelled rows are stripped before any check — a combo with only Done + Cancelled tasks is treated as if the Cancelled rows don't exist
-- A Done task with no FAC Date is treated the same as not-yet-done — it flags the whole combo as `some_nfac`
-- Combos with no readable line items after filtering are assigned **Need New PO**
-
-**Greedy TSR allocation (eligible combos only):**
-1. Eligible combos are sorted by **acceptance week ascending, then by earliest Excel row number** (first-occurrence rule within a week)
-2. For each combo in order: check whether every line item's actual quantity fits within the current TSR available quantity
-3. If all items fit → **Can Submit**; deduct those quantities from TSR available for subsequent combos
-4. If any item does not fit, or the line item is not found in the TSR at all → **Need New PO** for the entire combo (no partial submission)
-
-Actual quantity = `Absolute Quantity × distanceMultiplier` (based on distance band column). Financial totals use the `newTotal` column directly, not computed from qty × price.
-
-**Acceptance week grouping (`parseAcceptanceWeek`):**
-
-The allocation prefers to keep one submission inside a single acceptance week.
-
-- **Grouping is by the full label string, not by the week number.** Real values carry a meaningful prefix — `D-`, `U-`, `A-` — so `D-W05-W06-2026` and `U-W05-2026` share a week number but are different groups and must not be mixed in one submission.
-- `parseAcceptanceWeek(raw)` parses values like `D-W33-W34-2026` into `{ label, sortKey }` where `sortKey = year * 100 + lowest week number` (so `D-W33-W34-2026` → `202633`, and the combined form `U-W09-2026/U-W15-2026` → `202609`). The `sortKey` is used **only for ordering**; the `label` is what groups combos. Values with no `20xx` year or no `W<n>` token get `sortKey = Infinity` and sort last; blank values give an empty label.
-- A combo whose tasks span more than one acceptance week is assigned its **earliest** week. It remains a single all-or-nothing unit.
-- Sort order is week `sortKey` ascending → full `label` (`localeCompare`) → `comboFirstRow` ascending. The label tiebreaker keeps same-numbered labels with different prefixes contiguous instead of interleaved. Combos with `Infinity` week keys always sort after parseable ones.
-- **"Prefer, then fill"** — the oldest label is allocated first, but once it is exhausted the greedy loop keeps going into the following labels so leftover TSR quantity is not wasted. The same-week rule is a priority, not a hard filter.
-- `weekSummary` (module state) records the target label and how much of it fit: `{ label, totalTasks, selectedTasks, totalCombos, selectedCombos, otherTasks }`. `renderResults` renders it into `#week-summary` as a blue `.week-card` above the money cards (e.g. "24 of 38 tasks selected (63%)"), and hides the element when there are no eligible combos.
-
-**Money totals (summary boxes):**
-- Can Submit → green "Can Submit" box
-- `some_assigned` + `some_nfac` combos → amber "Pending" box
-- Need New PO → red "Need PO" box
-- Cancelled rows contribute nothing to any total
-
-### Export (`exportToExcel` — uses ExcelJS)
-
-- **Columns:** VF Task Owner, Vendor, Logical Site ID, Site Option, Facing, Task Date, Line Item, Absolute Quantity, PRQ, Certificate #, Acceptance Status, **Acceptance Week**, Actual Quantity, New Total Price, ID#, Job Code, Comment. `HEADERS` and `COL_WIDTHS` are positional and must stay the same length as the data-row array in `exportToExcel`.
-- **Row 1:** Column headers — `#0070C0` blue fill, white bold text, centered, thin borders.
-- **Row 1 frozen** — stays visible when scrolling (`ws.views = [{ state: 'frozen', ySplit: 1 }]`).
-- **Rows 2+:** Data rows with thin borders and 11pt font.
-- Export row order: Can Submit → FAC with some items assigned → Some items FAC some NFAC yet → Need New PO.
-- File downloaded via `URL.createObjectURL` (same pattern as other apps). `exportToExcel` is `async`; the click handler uses `.catch()` for error handling.
 
 ## TSR Sub Validation (`tsr-validation-app.js`)
 
@@ -271,7 +179,7 @@ The validation path is chosen by the **attachment type actually found** (`folder
 
 **Excel attachments (regular numbered folders):**
 - Key: `Site ID + Facing # + itemMatchKey(Item Description)`
-- `itemMatchKey()` extracts the catalogue code prefix: `"EX06 - S&I of …"` → `"EX06"`. This makes matching prefix-invariant so minor description wording/punctuation differences don't cause failures. Renamed codes go through the same `ITEM_ALIASES` table as TSR Sub Order (`DS07` → `DS09`) and merged RF items through `ITEM_GROUPS`, so a TSR written with the new price-list name still matches a mail that kept the old one. PDF rows compare via `pdfItemKey()` (group from the description, else the aliased activity code).
+- `itemMatchKey()` extracts the catalogue code prefix: `"EX06 - S&I of …"` → `"EX06"`. This makes matching prefix-invariant so minor description wording/punctuation differences don't cause failures. Renamed codes go through the same `ITEM_ALIASES` table as `tsr-core.js` (`DS07` → `DS09`) and merged RF items through `ITEM_GROUPS`, so a TSR written with the new price-list name still matches a mail that kept the old one. PDF rows compare via `pdfItemKey()` (group from the description, else the aliased activity code).
 - **One-to-one pairing (`excelPair`)** — the same Site + Facing + item can appear several times in one mail (a hub site's `TX16` for several links, each with its own Request #), so every TSR row is paired with its own mail row before any check, in four passes over the group: (1) same Site + Facing + item **and** Request # = Certificate #, (2) same Site + Facing + item, (3) same Site + item with Request # = Certificate # (Facing differs), (4) same Site + item. Each mail row is used once. Passes 1–2 are a full match; passes 3–4 report a Facing mismatch.
   - Before this, only the first mail row per key was kept, so all repeats of `H3153 / TX16` mapped to one position — giving false Certificate # mismatches and a cascade of false order errors.
 - After matching: Certificate # (TSR) is validated against Request # (Excel). This is the only additional field check — Site/Facing/Item were already used as the key.
@@ -347,15 +255,15 @@ Remaining on the Request Form is **before** the current submission, so the rule 
 - Per-row table: TSR Row #, Site ID, Facing #, Item Description, Certificate #, Status badge, Issues list
 - Order errors report the specific other row they're swapped with and both Excel positions
 
-## TSR Sub Order (`tsr-order-app.js`)
+## Removed menus (29 Dec 2026)
 
-Builds a TSR submission from one **TSR Sub#** in the order the tasks appear in the weekly acceptance mails. All element IDs use the `tso-*` prefix.
+Khaled confirmed they were not used: **TSR Sub Prep** (`tsr-app.js`), **TSR Sub Order** (`tsr-order-app.js`), and the Contractor sub-tabs **2026 Tasks** and **Pre-2026 Tasks** (merged into TX-RX Tasks). The TSR Planner replaces the two TSR menus. They are in git history before `lmp-invoicing-v65`.
 
-**Inputs:** Tracking file (sheet `Invoicing Track`, header row found by scanning for "Logical Site" + "Acceptance Week"), TSR file (sheet `Request Form - VF`, same Item Description / Remaining detection as TSR Sub Prep), a **mails folder**, the **TSR Sub#** (type-or-pick combobox — `<input list>` + `<datalist id="tso-sub-list">` of every distinct value in the tracking column whose header contains `tsr` + `sub`, with task counts; the typed text must match a value exactly, case/space-insensitive via `subKey()`, before Build Submission is enabled; `#tso-sub-hint` shows the task count or how many values contain the text) and a **Target Amount** (`500000`, `500,000`, `500K`, `1.5M`; blank = no limit).
+## Acceptance mail rules (`tsr-core.js`)
+
+Shared by the TSR Planner and TSR Receiving (TSR Sub Validation keeps its own copy of the alias / merged-item tables: change both).
 
 **Mails folder:** one parent folder with `Upper-Cairo`, `Alex` and `Delta` sub-folders. Area comes from the deepest folder name (`alex` → A, `delta` → D, `upper`/`cairo`/`giza` → U), else from the mail name. Weeks = every number after a `W` in the mail name (`… Status W34-2026` → 34; `… 26W03-W04` → 3, 4); year from `20xx` or the 2 digits before `W`. `.msg`, `.eml` and direct Excel files are accepted; the first Excel attachment is read. In it, the sheet with a Site ID + Line Item header (`Site_ID` / `Item_Description` and variants, first 60 rows) is used — the one with the most rows if several.
-
-**Matching:** tracking rows with the selected Sub# (Cancelled skipped). Each Acceptance Week segment (`D-W38-W39-2026`) is mapped to mails of the same area + year that share a week number — an exact week set first, then the most recently saved file. The task is matched by Site ID (`siteKey`) + catalogue code (`itemKey`), count-aware (each mail row used once, same facing preferred).
 
 **Renamed codes (`ITEM_ALIASES`)** — the new price list renamed some codes for the same task, so the tracking and the mail can disagree (`DS07 - Dismantle & Return Microwave Link or Dish` = `DS09 - Dismantle & Return Microwave Link`). `itemKey()` maps an alias to its canonical code (`DS07` → `DS09`), so they match each other; `tsrKey()` also falls back to a same-code match so the item is found in the TSR under either name. Add new pairs to `ITEM_ALIASES`.
 
@@ -363,30 +271,11 @@ Builds a TSR submission from one **TSR Sub#** in the order the tasks appear in t
 
 **Corrections from the mail (`applyMailFixes`)** — the TSR Sub Validation Excel rules applied up front, with the mail row as the reference: the mail's **Request #** column must equal **Certificate #**, and its **Facing** must equal the tracking Facing. A blank or different tracking value is replaced by the mail value (`NA`, `N/A`, `-` count as blank on both sides). A blank mail Request # never overwrites the Certificate #, but a blank (or `NA`) mail **Facing** — when the mail sheet has a Facing column — **clears** the tracking Facing, including an `NA` ("Facing … removed (blank in mail)"). Each change is recorded in `task.fixes` (`{ field, text }`): shown in a "Corrected from mail" column on screen, a yellow banner with counts, yellow-filled cells in the export and a **Corrected from Mail** column at the end of the `Submission` sheet. Site ID and Line Item need no correction — they are the match key.
 
-**Order:** mails oldest week first (then Alex, Delta, Upper-Cairo), then row order inside the mail.
-
-**Selection — whole mails, whole sites:** the acceptance mail is the unit (optimising the acceptance sheet comes first; the **Target Amount is only a reference**). Mails are walked in mail order; once a mail is started, **every** site in it that fits the TSR is taken, even past the target. The target only decides whether to start the next mail (`total >= target` → the remaining mails are not started). Inside a mail, found tasks are grouped by **Site ID**; a site is taken with every item its mail lists for it, or left out entirely (never a partial site). A site is left out (every task gets a "Whole site left out — …" reason) when:
-- the mail lists an item for that site that no task of this Sub# matched — the reason names it and where it is in the tracking (another TSR Sub#, matched to another mail, or not in tracking / Cancelled);
-- any of its line items is not in the TSR, or the site's actual qty (`Absolute Qty × distance factor`, summed per TSR item) exceeds the TSR remaining left;
-- the target was already reached before its mail was started.
-
-The Mails used list shows "n of N" rows taken per mail and flags a mail that was only partly taken.
-
-Amount = `New Total`. The selected list is re-sorted to mail order and the running total recomputed.
-
-**Mail folders:** every mail holding at least one selected task gets a folder number 1, 2, 3… in mail order (`result.folders` / `folderOf`, `task.folder`).
-
-**Results UI:** the Selected / Not included / Mails used lists are collapsible `<details class="tso-details">` sections, closed by default, with the count and amount in the summary line.
-
-**Export** (`TSR_Sub_<n>_Order_<date>.xlsx`): sheet `Submission` — ID#, VF Task Owner, Vendor, Logical Site ID, Site Option, Facing, Task Date, Line Item, Absolute Quantity, PRQ, Certificate #, Acceptance Status, **Folder**, **Corrected from Mail**, in mail order; sheet `Not Included` — the same 12 columns + Acceptance Week + Reason.
-
-**Download Mail Folders** (`TSR_Sub_<n>_Mails_<date>.zip`): the original mail files placed in folders `1/`, `2/`, `3/`… matching the Folder column. Uses **JSZip** (cdnjs 3.10.1), loaded on demand by script injection like PDF.js — a browser cannot save loose folders, so they are zipped.
-
 ## TSR Planner (`tsr-planner-app.js` + `tsr-core.js`)
 
-Plans the **next submission of a TSR** straight from the master tracking. All element IDs use the `tsp-*` prefix. Shared rules live in `tsr-core.js` (`window.TSRCore`) so a rule is written once; the Planner is the first user (the older TSR tabs keep their own copies for now).
+Plans the **next submission of a TSR** straight from the master tracking. All element IDs use the `tsp-*` prefix. Shared rules live in `tsr-core.js` (`window.TSRCore`) so a rule is written once.
 
-**Inputs:** Tracking file (`Invoicing Track`, every column found by header name — `readTracking`), TSR file (.xlsb — `readTsrFile`), acceptance mails folder (Upper-Cairo / Alex / Delta, same reading as TSR Sub Order — `buildMailList`, `parseMailFile`). Settings are pre-filled and editable: **TSR #** (Request Form "Req Form#" cell, else digits in the file name), **Submission #** (last submission in PO Break Down + 1), **Paste at TSR row** (first empty row after the last used Site ID / item row, never above row 10), **Submission Date** (optional, column X), **PO#** (for the receiving file; pre-filled from the tracking `PO number` of tasks whose TSR Sub# starts with the TSR #).
+**Inputs:** Tracking file (`Invoicing Track`, every column found by header name — `readTracking`), TSR file (.xlsb — `readTsrFile`), acceptance mails folder (Upper-Cairo / Alex / Delta, see Acceptance mail rules — `buildMailList`, `parseMailFile`). Settings are pre-filled and editable: **TSR #** (Request Form "Req Form#" cell, else digits in the file name), **Submission #** (last submission in PO Break Down + 1), **Paste at TSR row** (first empty row after the last used Site ID / item row, never above row 10), **Submission Date** (optional, column X), **PO#** (for the receiving file; pre-filled from the tracking `PO number` of tasks whose TSR Sub# starts with the TSR #).
 
 ### What `readTsrFile` reads
 
@@ -402,7 +291,7 @@ Plans the **next submission of a TSR** straight from the master tracking. All el
 1. **Live tasks** — `statusClass()`: Cancelled (+ misspellings Cancalled / Cancel), Withdraw, Repeated, Duplicated, Closed, REJ are dead; `Done` is done; anything else (Assigned, Hold, blank) is open.
 2. **Already submitted** — a task matched to a row already in this TSR file (Site + item key, Certificate # preferred), or with a PO status — **except PO status `ok`** when the task is tagged with this TSR # (`1326`, `1326 sub-2`, `check 1326`) or not tagged at all: in the tracking `ok` means "picked for a submission, not received yet", and for this TSR the loaded TSR file is the truth, so such a task stays available. `Received`, `REJ`, other statuses and other TSRs' tags exclude. **Planned in another TSR** — TSR Sub# filled with another TSR # (and not submitted). (Before this rule, running on a TSR file without Sub-2 skipped every Sub-2 task marked `ok` and planned a different batch on top of it.)
 3. **TOC track** — EX01 / EX02, Acceptance Status `TOC`, or week starting `TOC` are kept out of the combos and listed separately (planned later, separate TOC mails).
-4. **Combo = Job Code + Site** (FAC tasks only). Skipped: fully submitted, no item in this TSR, USO comment. A combo is **ready** only if it has no reason: no task planned in another TSR, no part already submitted, every task Done + FAC date + readable acceptance week + item in the TSR + a known distance + found in its acceptance mail (count-aware, Certificate # then Facing preferred; mail rows are claimed oldest combo first). Corrections from the mail (`mailFixes`) are the same rules as TSR Sub Order.
+4. **Combo = Job Code + Site** (FAC tasks only). Skipped: fully submitted, no item in this TSR, USO comment. A combo is **ready** only if it has no reason: no task planned in another TSR, no part already submitted, every task Done + FAC date + readable acceptance week + item in the TSR + a known distance + found in its acceptance mail (count-aware, Certificate # then Facing preferred; mail rows are claimed oldest combo first). Corrections from the mail (`mailFixes`) are in Acceptance mail rules.
 5. **Distance used for quantity** — VF's distance from the hidden site list when the site is listed (that is what the TSR formula uses), else the tracking distance (VF fills `#N/A` sites after the file is sent). `t.effQty = Absolute Qty × that factor`.
 6. **Available quantity** = Request Form Remaining − rows of submissions in the file that VF has **not received yet** (Remaining only drops on receiving). Each such row uses the Distance the TSR shows, else the matched task's tracking distance.
 7. **Allocation** — ready combos sorted by acceptance week (`weekSortKey`), label, first row; each whole combo is taken if every item fits, else it goes to **Waiting for qty** with the shortfall. Rows are output in mail order; mails holding planned rows are numbered folders 1, 2, 3…
@@ -412,7 +301,7 @@ Plans the **next submission of a TSR** straight from the master tracking. All el
 
 - **TSR Paste File** (`TSR_<no>_Sub-<n>_Paste_<date>.xlsx`) — sheet **TSR Paste** uses the **same column letters as PO Break Down** (row 3 = the TSR headers, data from row 4). The sheet is protected and Excel refuses a paste touching a locked cell, so the editable columns are 5 blocks — **C:D, H:J, M:N, P, S:Y** — each labelled in row 2 with its exact copy range and target cell (`paste at C421`). Values: C owner, D vendor (dropdown spelling), H Site ID (trimmed, numeric IDs as numbers), I option, J facing (mail-corrected), M task date, N Request Form item name, P absolute qty, S stream, T PRQ, U Certificate # (mail-corrected), V `FAC`, W `Submission #n`, X submission date, Y folder #. The formula columns E F G K L O Q R are grey **previews** of what the TSR will calculate (red `#N/A` = site not in VF's list) — never pasted. Yellow = corrected from mail, pink stream = needs a check. Other sheets: How to paste, **Allocation** (tracking row → `"<TSR> sub-<n>"` to write in the TSR Sub# column), Qty Check (formula balance), Waiting for Qty, Not Ready, In Another TSR, TOC Track (later).
 - **Receiving Template** (`Receiving Template LMP TSR <no> Sub-<n>.xlsx`) — LMP's layout (sheet `Receiving`, Aptos Narrow 11, header row 2 filled `#C0E6F5`, Grand Total row, `I = E*H`): one row per Receiving Template item with qty > 0; QTY = Σ effQty of the planned rows; **Line Row = 1 and PO unit price = 1** (the user's convention, confirmed); PO# from the setting.
-- **Mail Folders** (`TSR_<no>_Sub-<n>_Mails_<date>.zip`) — same as TSR Sub Order.
+- **Mail Folders** (`TSR_<no>_Sub-<n>_Mails_<date>.zip`) — the original mails in folders `1/`, `2/`, `3/`… matching the Folder column (JSZip, loaded on demand).
 
 ### Shared helpers in `tsr-core.js` (Planner + New PO)
 
@@ -456,53 +345,21 @@ Khaled's decisions (25 Nov 2026). After VF answers a submission, check what came
 
 ## Contractor App Data Flow (`contractor-app.js`)
 
-The Contractor tab has **four sub-tabs**, each with its own state, file picker, and export logic.
+The Contractor tab has **two sub-tabs**, each with its own state, file picker, and export logic.
 
-### Sub-tab 1: 2026 Tasks
+### Sub-tab 1: TX-RX Tasks
 
-Reads the **Tracking file (.xlsm)** (sheet `Invoicing Track`, header row index 3, data from row index 4).
+Reads the **Tracking file (.xlsm)** (sheet `Invoicing Track`, header row index 3, data from row index 4). Since 29 Dec 2026 it replaces the old 2026 / Pre-2026 split: from 2027 all tasks are treated the same (Khaled), so there is **no date filter**.
 
-**Filter conditions (all three must be true):**
-- `Task Date` year ≥ 2026
-- `Acceptance Week` is not blank
-- `Contractor Invoice #` is blank (rows not yet invoiced)
-
-**Amount source:** reads directly from the `Contractor2` column via `parseAmount()`. No percentage calculation is applied.
-
-State: `_wb`, `_groups`. Entry point: `analyzeContractors()` → `renderSummary()`.
-
-### Sub-tab 2: Pre-2026 Tasks
-
-Reads the same **Tracking file (.xlsm)**.
-
-**Filter conditions:**
-- `Contractor Invoice #` is blank
-- Non-In-House contractor
-
-**No date filter.** Two interactive combobox filters — VF Invoice # and Contractor — act as AND. Both allow typing (partial, case-insensitive match) or selecting from the dropdown list.
+- Non-In-House contractors only; every task is listed, invoiced or not.
+- Three combobox filters (AND): VF Invoice #, Contractor, Contractor Invoice #.
+- Two tick boxes, off by default: **Not invoiced yet** (`#contxrx-only-open`, Contractor Invoice # blank) and **Accepted only** (`#contxrx-only-accepted`, Acceptance Week filled). They also narrow the dropdown lists.
 
 **Amount source:** `Contractor2` column via `parseAmount()`.
 
-State: `_wb2`, `_allRows2`. Entry point: `extractCon2Rows()` → `populateCon2Filter()` → `renderCon2Summary()`.
+State: `_wbTxRx`, `_allRowsTxRx`. Entry point: `extractTxRxRows()` → `populateTxRxFilter()` → `renderTxRxSummary()`. Element IDs use the `contxrx-*` prefix.
 
-### Sub-tab 3: TX-RX Tasks
-
-Reads the same **Tracking file (.xlsm)**.
-
-**Filter conditions:**
-- Non-In-House contractor only
-
-**No date filter. No Contractor Invoice # filter** — includes all tasks regardless of whether they have already been invoiced. This makes it a complete view of all contractor work, compared to Pre-2026 which only shows uninvoiced rows.
-
-Two interactive combobox filters — VF Invoice # and Contractor — act as AND.
-
-**Amount source:** `Contractor2` column via `parseAmount()`.
-
-State: `_wbTxRx`, `_allRowsTxRx`. Entry point: `extractTxRxRows()` → `populateTxRxFilter()` → `renderTxRxSummary()`.
-
-All element IDs use the `contxrx-*` prefix to avoid collision with Pre-2026 (`con2-*`) IDs.
-
-### Sub-tab 4: POC Invoices
+### Sub-tab 2: POC Invoices
 
 Reads the **POC3 Tracking file** (same format as Finance Sheet POC Tracking sub-tab). Scans for a header row containing `"inst contractor"` (case-insensitive).
 
@@ -521,8 +378,8 @@ State: `_wbPocCon`, `_allRowsPocCon`. Entry point: `extractPocConRows()` → `po
 - **Canonical contractor list:** `['Connect', 'DAM Tel', 'El-Khayal', 'New Plan', 'Upper Telecom']`
 - **`normalizeContractor(raw)`** — Levenshtein fuzzy match, threshold = 40% of canonical name length (min 3). `In-House` is detected by regex before fuzzy matching.
 - **`parseAmount(raw)`** — converts a raw cell value to a number; replaces the old `toContractorAmount()` which applied a 70% multiplier (that multiplier has been removed — amounts now come directly from the `Contractor2` column).
-- **`exportFiles(btnId, statusId, groups, owners, root)`** — shared by all four sub-tabs. `buildWorkbook()` makes one workbook per contractor (Draft + Deduction sheet), named `[Name] Draft.xlsx`. When the list holds exactly one VF Invoice #, it is saved in the contractor's folder through `contractor-folders.js`; otherwise (several VF invoices, no VF number as in 2026 Tasks, no folder picked, no picker in the browser, save failed) it is downloaded and the status line says why.
-- **`contractor-folders.js`** (`window.ContractorFolders`) — asks once per app session for the `Contractor Inv` folder, then finds `POC` (POC Invoices) or `RF-TX` (TX-RX Tasks) › the folder whose name has VF/Inv and the VF number › the contractor folder (`LedgerBuilder.contractorOf`, so `Uppertelecom` = Upper Telecom). Missing folders are created, except for Pre-2026 where POC/RF-TX is unknown. **Existing files are never replaced**: the new one becomes `[Name] Draft - copy 2.xlsx`, because the first may already be revised.
+- **`exportFiles(btnId, statusId, groups, owners, root)`** — shared by both sub-tabs. `buildWorkbook()` makes one workbook per contractor (Draft + Deduction sheet), named `[Name] Draft.xlsx`. When the list holds exactly one VF Invoice #, it is saved in the contractor's folder through `contractor-folders.js`; otherwise (several VF invoices, no VF number yet, no folder picked, no picker in the browser, save failed) it is downloaded and the status line says why.
+- **`contractor-folders.js`** (`window.ContractorFolders`) — asks once per app session for the `Contractor Inv` folder, then finds `POC` (POC Invoices) or `RF-TX` (TX-RX Tasks) › the folder whose name has VF/Inv and the VF number › the contractor folder (`LedgerBuilder.contractorOf`, so `Uppertelecom` = Upper Telecom). Missing folders are created. **Existing files are never replaced**: the new one becomes `[Name] Draft - copy 2.xlsx`, because the first may already be revised.
 
 ### Draft / Deduction sheet layout
 
@@ -535,14 +392,14 @@ State: `_wbPocCon`, `_allRowsPocCon`. Entry point: `extractPocConRows()` → `po
 
 ### Deductions (`contractor-deductions.js`, IDs `con-ded-*`)
 
-A shared **Deductions** card sits above the four sub-panels. Optional: without the expenses file the Deduction sheet stays the old blank manual-entry layout.
+A shared **Deductions** card sits above both sub-panels. Optional: without the expenses file the Deduction sheet stays the old blank manual-entry layout.
 
 - **Expenses** — `Analysis Tool 2026.xlsm` › `Total Expense` (header row found by `Site ID` + `Job Code` + `Cost…`; read with `sheets: ['Total Expense']`). Rows with blank site/job code or cost 0 are ignored. Indexed by `comboKey(site, jc)` — uppercase, spaces removed, all-digit site IDs lose leading zeros and compare as text (`90` = `"90"`).
 - **Ledger** — `Invoice-Deductions 2026.xlsm` › `Deduction` (rows already deducted; Contractor / VF INV / Contractor Invoice columns read for the report).
 - **Per contractor** (`compute`): combos of the draft rows → their expense rows in **ticked categories** → minus ledger rows, matched **row by row, count-aware**: pass 1 same date + combo + cost (2 dp) + category + sub category; pass 2 the same without the date (the ledger has mistyped dates such as 22-Dec-2026; on the real files 1,788 / 1,831 ledger rows match in pass 1).
 - **Categories** — checkboxes built from the expenses file; unticked ones saved in `localStorage` (`lmp-con-ded-cats-off`). **Trucks is unticked by default** (trucks are paid weekly now — Khaled, Nov 2026). The old note in the Analysis Tool's `Deductions lookup` sheet about D2844 / D2594 for Upper Telecom is a one-off and is deliberately not applied.
 - **Contractor check** — each sub-tab builds an owners map (combo → every normalised contractor in the whole tracking, In-House included; POC: INST + MIGR contractor). A row is flagged yellow ("Check" column) if the combo also has tasks of another contractor, or the expense row's own `Contractor` cell names another contractor. Flagged rows are still deducted — the user decides.
-- **Output** — Deduction sheet in the **ledger's column order** starting at column A, **only Date … Coordinator (A–G) + `Check` (H)** (Khaled, 23 Dec 2026; the ledger button adds contractor, VF, invoice number and Comment), total row with a SUM formula; an **Already Deducted** sheet lists skipped rows with the ledger's contractor / VF INV / contractor invoice / row; the Draft sheet shows the invoice **Total only**, no Deductions / Net rows (they confuse the contractor). Summary tables switch to Invoice Amount | Deductions | Net | details while the expenses file is loaded; a `con-ded-change` event re-renders all four.
+- **Output** — Deduction sheet in the **ledger's column order** starting at column A, **only Date … Coordinator (A–G) + `Check` (H)** (Khaled, 23 Dec 2026; the ledger button adds contractor, VF, invoice number and Comment), total row with a SUM formula; an **Already Deducted** sheet lists skipped rows with the ledger's contractor / VF INV / contractor invoice / row; the Draft sheet shows the invoice **Total only**, no Deductions / Net rows (they confuse the contractor). Summary tables switch to Invoice Amount | Deductions | Net | details while the expenses file is loaded; a `con-ded-change` event re-renders both.
 - The 2026 ledger knows nothing about deductions made before 2026, so for old VF invoices expect "new" rows that were in fact deducted earlier.
 
 ### Ledger builder (`ledger-builder.js`, `window.LedgerBuilder`, IDs `con-led-*`)
@@ -697,4 +554,4 @@ The `formatDate()` function remains in the codebase but is no longer used for Ex
 
 ## Service Worker Cache
 
-When updating any cached file, bump the `CACHE` version string in `sw.js` (e.g. `lmp-invoicing-v24` → `lmp-invoicing-v25`). Without this, installed PWA users will continue running stale files. Current version: `lmp-invoicing-v64`.
+When updating any cached file, bump the `CACHE` version string in `sw.js` (e.g. `lmp-invoicing-v24` → `lmp-invoicing-v25`). Without this, installed PWA users will continue running stale files. Current version: `lmp-invoicing-v65`.

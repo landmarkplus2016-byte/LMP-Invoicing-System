@@ -69,7 +69,7 @@ function mailSubFolder(file) {
 }
 
 // Codes renamed between the old and new price lists — the same task, so they
-// compare as one (same table as TSR Sub Order). Key = alternative code,
+// compare as one (same table as tsr-core.js). Key = alternative code,
 // value = the code it is treated as.
 const ITEM_ALIASES = {
   DS07: 'DS09'   // "DS07 - Dismantle & Return Microwave Link or Dish" = "DS09 - Dismantle & Return Microwave Link"

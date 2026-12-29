@@ -21,12 +21,12 @@ const $ = id => document.getElementById(id);
 // Sources and the inputs each one fills
 const SOURCES = [
   { id: 'tracking', kind: 'file', label: 'Task Tracking File', hint: 'Total Task Tracking New 2026.xlsm', sheets: ['Invoicing Track'],
-    usedBy: 'TSR Sub Prep · Validation · Sub Order · Planner · TSR Receiving · Contractor · Finance · Acceptance Check · FAC Check',
-    inputs: ['tracking-input', 'tsrval-input-trk', 'tso-input-track', 'tsp-input-track',
-             'con-track-input', 'con2-track-input', 'contxrx-track-input', 'fin-track-input', 'acc-input-track', 'tsrr-input-track',
+    usedBy: 'TSR Sub Validation · Planner · TSR Receiving · Contractor · Finance · Acceptance Check · FAC Check',
+    inputs: ['tsrval-input-trk', 'tsp-input-track',
+             'contxrx-track-input', 'fin-track-input', 'acc-input-track', 'tsrr-input-track',
              'fac-input-track'] },
   { id: 'mails', kind: 'dir', label: 'Acceptance Mails Folder', hint: 'Signed PDF › 2026 (Upper-Cairo / Alex / Delta)',
-    usedBy: 'Sub Order · Planner', folderInputs: ['tso-input-folder', 'tsp-input-folder'] },
+    usedBy: 'TSR Planner', folderInputs: ['tsp-input-folder'] },
   { id: 'accsheet', kind: 'file', label: 'Acceptance Sheet', hint: 'Total Acceptance Tracking.xlsx', sheets: ['Total'],
     usedBy: 'Acceptance Check', inputs: ['acc-input-acc'] },
   { id: 'poc', kind: 'file', label: 'POC3 Tracking File', hint: 'POC3 Tracking', sheets: ['POC3 Tracking'],
@@ -38,9 +38,9 @@ const SOURCES = [
   { id: 'dedledger', kind: 'file', label: 'Deductions Ledger', hint: 'Invoice-Deductions 2026.xlsm', sheets: ['Deduction'],
     usedBy: 'Contractor Invoices — Deductions (rows already deducted)', inputs: ['con-ded-led-input'] },
   { id: 'tsrroot', kind: 'dir', label: 'TSR Root Folder', hint: 'Alya Sheets › TSR — then pick the TSR file below',
-    usedBy: 'TSR file: Sub Prep · Validation · Sub Order · Planner · TSR Receiving (feedback file) — its Sub folder: Validation mails' }
+    usedBy: 'TSR file: Validation · Planner · TSR Receiving (feedback file) — its Sub folder: Validation mails' }
 ];
-const TSR_INPUTS    = ['tsr-input', 'tsrval-input-tsr', 'tso-input-tsr', 'tsp-input-tsr', 'tsrr-input-fb'];
+const TSR_INPUTS    = ['tsrval-input-tsr', 'tsp-input-tsr', 'tsrr-input-fb'];
 const TSR_FOLDER_IN = ['tsrval-input-folder'];
 const TSR_SHEETS    = ['Request Form - VF', 'PO Break Down- Contractor & Acc'];
 

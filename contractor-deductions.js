@@ -1,6 +1,6 @@
 /* ============================================================
    LMP Invoicing System — Contractor Deductions (window.ConDeductions)
-   Shared by all four Contractor Invoices sub-tabs.
+   Shared by both Contractor Invoices sub-tabs.
 
    Sources:
      • Expenses  — Analysis Tool 2026.xlsm › "Total Expense"

@@ -42,17 +42,9 @@
           <span class="nav-icon">&#128196;</span>
           <span class="nav-label">POC Invoice Prep</span>
         </button>
-        <button class="nav-item" role="tab" aria-selected="false" data-tab="tsr">
-          <span class="nav-icon">&#128203;</span>
-          <span class="nav-label">TSR Sub Prep</span>
-        </button>
         <button class="nav-item" role="tab" aria-selected="false" data-tab="tsrval">
           <span class="nav-icon">&#10003;</span>
           <span class="nav-label">TSR Sub Validation</span>
-        </button>
-        <button class="nav-item" role="tab" aria-selected="false" data-tab="tsrorder">
-          <span class="nav-icon">&#128233;</span>
-          <span class="nav-label">TSR Sub Order</span>
         </button>
         <button class="nav-item" role="tab" aria-selected="false" data-tab="tsrplan">
           <span class="nav-icon">&#129517;</span>
@@ -173,88 +165,6 @@
       </div>
 
       <!-- ================================================================
-           TAB: TSR Submission Checker
-           ================================================================ -->
-      <div id="panel-tsr" class="tab-panel" style="display:none">
-        <main class="tsr-main">
-
-          <div id="error-message" role="alert"></div>
-
-          <!-- File Selection -->
-          <section id="step-files" class="card">
-            <h2>Select Files</h2>
-            <div class="file-cards">
-
-              <div id="card-tracking" class="file-card">
-                <div class="file-icon">&#128193;</div>
-                <div class="file-label">Task Tracking File (.xlsm)</div>
-                <button id="btn-pick-tracking" class="btn-secondary">Browse File</button>
-                <input type="file" id="tracking-input" accept=".xlsm,.xlsx" />
-                <span id="tracking-filename" class="filename-display">No file selected</span>
-                <div id="tracking-progress" class="file-progress"></div>
-              </div>
-
-              <div id="card-tsr" class="file-card">
-                <div class="file-icon">&#128193;</div>
-                <div class="file-label">TSR File (.xlsb)</div>
-                <button id="btn-pick-tsr" class="btn-secondary">Browse File</button>
-                <input type="file" id="tsr-input" accept=".xlsb,.xlsx" />
-                <span id="tsr-filename" class="filename-display">No file selected</span>
-                <div id="tsr-progress" class="file-progress"></div>
-              </div>
-
-            </div>
-          </section>
-
-          <!-- Loading -->
-          <div id="loading">
-            <div class="spinner"></div>
-            <p>Processing your files...</p>
-          </div>
-
-          <!-- Analysis (money cards) -->
-          <section id="step-analysis" class="card">
-            <h2>Analysis</h2>
-            <p id="summary"></p>
-            <div id="week-summary"></div>
-            <div id="money-summary">
-              <div id="money-can-submit" class="money-card money-card-ok"></div>
-              <div id="money-pending"    class="money-card money-card-pending"></div>
-              <div id="money-need-po"    class="money-card money-card-needpo"></div>
-            </div>
-          </section>
-
-          <!-- TSR Remaining After Submission -->
-          <section id="step-results" class="card">
-            <h2>TSR Remaining After Submission</h2>
-            <p class="card-hint">Quantities and EGP value left in the TSR after all Can Submit sites are deducted.</p>
-            <div class="table-wrapper">
-              <table id="tsr-remaining-table">
-                <thead>
-                  <tr>
-                    <th>Line Item</th>
-                    <th>Unit Price (EGP)</th>
-                    <th>Remaining Qty</th>
-                    <th>Total Value (EGP)</th>
-                  </tr>
-                </thead>
-                <tbody id="tsr-remaining-body"></tbody>
-              </table>
-            </div>
-          </section>
-
-          <!-- Export -->
-          <section id="step-export" class="card">
-            <h2>Export Results</h2>
-            <p class="card-hint">Downloads an Excel report with one row per matched tracking entry, sorted by site.</p>
-            <button id="btn-export" class="btn-primary">Export Results to Excel</button>
-            <p id="export-status"></p>
-          </section>
-
-        </main>
-      </div>
-
-      <!-- ================================================================
            TAB: TSR Sub Validation
            ================================================================ -->
       <div id="panel-tsrval" class="tab-panel" style="display:none">
@@ -321,105 +231,6 @@
             <h2>Validation Results</h2>
             <div id="tsrval-summary"></div>
             <div id="tsrval-folder-results"></div>
-          </section>
-
-        </main>
-      </div>
-
-      <!-- ================================================================
-           TAB: TSR Sub Order
-           ================================================================ -->
-      <div id="panel-tsrorder" class="tab-panel" style="display:none">
-        <main class="tsr-main">
-
-          <div id="tso-error" role="alert" class="con-error-msg" style="display:none"></div>
-
-          <!-- Upload + Sub# / Amount -->
-          <section class="card">
-            <h2>Upload Files &amp; Select Submission</h2>
-
-            <div class="file-cards tso-file-cards">
-
-              <div id="tso-card-track" class="file-card">
-                <div class="file-icon">&#128193;</div>
-                <div class="file-label">Task Tracking File (.xlsm)</div>
-                <button id="tso-btn-track" class="btn-secondary">Browse File</button>
-                <input type="file" id="tso-input-track" accept=".xlsm,.xlsx" style="display:none" />
-                <span id="tso-track-filename" class="filename-display">No file selected</span>
-                <div class="file-progress" id="tso-track-progress"></div>
-              </div>
-
-              <div id="tso-card-tsr" class="file-card">
-                <div class="file-icon">&#128203;</div>
-                <div class="file-label">TSR File (.xlsb)</div>
-                <button id="tso-btn-tsr" class="btn-secondary">Browse File</button>
-                <input type="file" id="tso-input-tsr" accept=".xlsb,.xlsx" style="display:none" />
-                <span id="tso-tsr-filename" class="filename-display">No file selected</span>
-                <div class="file-progress" id="tso-tsr-progress"></div>
-              </div>
-
-              <div id="tso-card-folder" class="file-card">
-                <div class="file-icon">&#128233;</div>
-                <div class="file-label">Acceptance Mails Folder</div>
-                <button id="tso-btn-folder" class="btn-secondary">Browse Folder</button>
-                <input type="file" id="tso-input-folder" webkitdirectory style="display:none" />
-                <span id="tso-folder-filename" class="filename-display">No folder selected</span>
-                <div class="file-progress" id="tso-folder-progress"></div>
-              </div>
-
-            </div>
-
-            <div class="acc-controls">
-              <div class="acc-control">
-                <label for="tso-sub">TSR Sub#</label>
-                <input type="text" id="tso-sub" class="acc-input acc-input-area" list="tso-sub-list"
-                       placeholder="Load tracking file first" />
-                <datalist id="tso-sub-list"></datalist>
-              </div>
-              <div class="acc-control">
-                <label for="tso-amount">Target Amount (EGP, reference)</label>
-                <input type="text" id="tso-amount" class="acc-input tso-input-amount" placeholder="e.g. 500K or 500,000" />
-              </div>
-              <button id="tso-btn-run" class="btn-primary" disabled>&#128233;&nbsp; Build Submission</button>
-            </div>
-            <p class="tso-amount-hint">
-              <span id="tso-sub-hint"></span>
-              <span id="tso-amount-hint">Blank amount = take every task found in the mails.</span>
-            </p>
-
-            <p class="card-hint" style="margin-top:0.75rem;">
-              The mails folder should hold <em>Upper-Cairo</em>, <em>Alex</em> and <em>Delta</em> folders.
-              Each task's Acceptance Week picks the mail: <code>U-W20-2026</code> &rarr; Upper-Cairo mail W20,
-              <code>A-W29-2026</code> &rarr; Alex mail W29, <code>D-W38-W39-2026</code> &rarr; Delta mail W38-W39.
-              Tasks are listed in the order they appear in the mail's Excel attachment, each line item is
-              capped by the TSR remaining quantity. Whole mails are taken, oldest first: every item of a mail that fits
-              the TSR is selected, even past the target. The target amount is only a reference for when to stop
-              starting new mails, so the total can end up above or below it.
-            </p>
-          </section>
-
-          <!-- Loading -->
-          <div id="tso-loading" class="con-loading-wrap" style="display:none">
-            <div class="spinner"></div>
-            <p>Reading mails&hellip;</p>
-          </div>
-
-          <!-- Results -->
-          <section id="tso-results" class="card" style="display:none">
-            <div class="tso-results-head">
-              <h2>Submission Order</h2>
-              <div class="tso-actions">
-                <button id="tso-btn-export" class="btn btn-success" disabled>&#8659; Export to Excel</button>
-                <button id="tso-btn-folders" class="btn btn-success" disabled
-                        title="Downloads a ZIP with the used mails in numbered folders 1, 2, 3…">&#128193; Download Mail Folders</button>
-              </div>
-            </div>
-            <p id="tso-export-status" class="con-export-status"></p>
-            <div id="tso-col-info" class="acc-col-info"></div>
-            <div id="tso-summary"></div>
-            <div id="tso-selected-wrap"></div>
-            <div id="tso-skipped-wrap"></div>
-            <div id="tso-mails-wrap"></div>
           </section>
 
         </main>
@@ -695,13 +506,7 @@
 
           <!-- Sub-tab bar -->
           <div class="con-subtab-bar">
-            <button class="con-subtab active" data-subtab="con-subpanel-2026">
-              &#128197; 2026 Tasks
-            </button>
-            <button class="con-subtab" data-subtab="con-subpanel-pre">
-              &#128194; Pre-2026 Tasks
-            </button>
-            <button class="con-subtab" data-subtab="con-subpanel-txrx">
+            <button class="con-subtab active" data-subtab="con-subpanel-txrx">
               &#128225; TX-RX Tasks
             </button>
             <button class="con-subtab" data-subtab="con-subpanel-poc">
@@ -709,7 +514,7 @@
             </button>
           </div>
 
-          <!-- ── Deductions (shared by all four sub-tabs) ─────────────── -->
+          <!-- ── Deductions (shared by both sub-tabs) ─────────────── -->
           <section class="card con-ded-card">
             <h2>Deductions <span class="con-ded-optional">(optional)</span></h2>
             <p class="card-hint">For every contractor file, the <em>Deduction</em> sheet is filled with the expense rows of the draft's
@@ -746,137 +551,8 @@
             <div id="con-ded-cats" class="con-ded-cats" style="display:none"></div>
           </section>
 
-          <!-- ── SUB-PANEL: 2026 Tasks ──────────────────────────────── -->
-          <div id="con-subpanel-2026" class="con-subpanel">
-
-            <div id="con-error" role="alert" class="con-error-msg" style="display:none"></div>
-
-            <!-- File Selection -->
-            <section class="card">
-              <h2>Upload Tracking File</h2>
-              <div style="display:flex; justify-content:center; margin-top:0.5rem;">
-                <div id="card-con-track" class="file-card" style="width:100%; max-width:420px;">
-                  <div class="file-icon">&#128193;</div>
-                  <div class="file-label">Task Tracking File (.xlsm)</div>
-                  <button id="btn-pick-con-track" class="btn-secondary">Browse File</button>
-                  <input type="file" id="con-track-input" accept=".xlsm,.xlsx" style="display:none" />
-                  <span id="con-track-filename" class="filename-display">No file selected</span>
-                  <div id="con-track-progress" class="file-progress"></div>
-                </div>
-              </div>
-            </section>
-
-            <!-- Loading -->
-            <div id="con-loading" style="display:none" class="con-loading-wrap">
-              <div class="spinner"></div>
-              <p>Analysing contractors…</p>
-            </div>
-
-            <!-- Results -->
-            <section id="con-results" class="card" style="display:none">
-              <h2>Contractor Summary</h2>
-              <p class="card-hint">One Excel file per contractor — each file contains a <em>Draft</em> sheet and a <em>Deduction</em> sheet. When the list shows one VF invoice, <em>Export All Files</em> saves each file in the contractor's folder inside <em>Contractor Inv</em>; otherwise the files are downloaded.</p>
-              <div class="table-wrapper">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Contractor</th>
-                      <th style="width:160px; text-align:right;">Invoice Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody id="con-summary-tbody"></tbody>
-                </table>
-              </div>
-              <div style="margin-top:1.25rem;">
-                <button id="btn-export-con" class="btn-primary" disabled>&#8659; Export All Files</button>
-                <p id="con-export-status" class="con-export-status"></p>
-              </div>
-            </section>
-
-          </div><!-- /#con-subpanel-2026 -->
-
-          <!-- ── SUB-PANEL: Pre-2026 Tasks ─────────────────────────── -->
-          <div id="con-subpanel-pre" class="con-subpanel" style="display:none">
-
-            <div id="con2-error" role="alert" class="con-error-msg" style="display:none"></div>
-
-            <!-- File Selection -->
-            <section class="card">
-              <h2>Upload Tracking File</h2>
-              <div style="display:flex; justify-content:center; margin-top:0.5rem;">
-                <div id="card-con2-track" class="file-card" style="width:100%; max-width:420px;">
-                  <div class="file-icon">&#128193;</div>
-                  <div class="file-label">Task Tracking File (.xlsm)</div>
-                  <button id="btn-pick-con2-track" class="btn-secondary">Browse File</button>
-                  <input type="file" id="con2-track-input" accept=".xlsm,.xlsx" style="display:none" />
-                  <span id="con2-track-filename" class="filename-display">No file selected</span>
-                  <div id="con2-track-progress" class="file-progress"></div>
-                </div>
-              </div>
-            </section>
-
-            <!-- Loading -->
-            <div id="con2-loading" style="display:none" class="con-loading-wrap">
-              <div class="spinner"></div>
-              <p>Reading tracking data&#8230;</p>
-            </div>
-
-            <!-- Results -->
-            <section id="con2-results" class="card" style="display:none">
-              <h2>Filters</h2>
-              <div class="fin-filters">
-                <div class="fin-filter-group">
-                  <label for="con2-filter-vf">VF Invoice #</label>
-                  <input type="text" id="con2-filter-vf" list="con2-filter-vf-list" placeholder="-- All --">
-                  <datalist id="con2-filter-vf-list"></datalist>
-                </div>
-                <div class="fin-filter-group">
-                  <label for="con2-filter-contractor">Contractor</label>
-                  <input type="text" id="con2-filter-contractor" list="con2-filter-contractor-list" placeholder="-- All --">
-                  <datalist id="con2-filter-contractor-list"></datalist>
-                </div>
-                <div class="fin-filter-group fin-filter-clear">
-                  <button id="btn-con2-clear-filter" class="btn-secondary">Clear Filters</button>
-                </div>
-              </div>
-
-              <div class="poc-stats-row fin-stats-row">
-                <div class="poc-stat-box fin-stat-red">
-                  <span class="poc-stat-label">Rows</span>
-                  <span class="poc-stat-value" id="con2-stat-rows">0</span>
-                </div>
-                <div class="poc-stat-box poc-stat-migration">
-                  <span class="poc-stat-label">Invoice Amount</span>
-                  <span class="poc-stat-amount" id="con2-stat-amount">EGP 0</span>
-                </div>
-                <div class="poc-stat-box poc-stat-total">
-                  <span class="poc-stat-label">Contractors</span>
-                  <span class="poc-stat-value" id="con2-stat-contractors">0</span>
-                </div>
-              </div>
-
-              <p class="card-hint" style="margin-top:1rem;">One Excel file per contractor — each file contains a <em>Draft</em> sheet and a <em>Deduction</em> sheet. When the list shows one VF invoice, <em>Export All Files</em> saves each file in the contractor's folder inside <em>Contractor Inv</em>; otherwise the files are downloaded.</p>
-              <div class="table-wrapper">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Contractor</th>
-                      <th style="width:160px; text-align:right;">Invoice Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody id="con2-summary-tbody"></tbody>
-                </table>
-              </div>
-              <div style="margin-top:1.25rem;">
-                <button id="btn-export-con2" class="btn-primary" disabled>&#8659; Export All Files</button>
-                <p id="con2-export-status" class="con-export-status"></p>
-              </div>
-            </section>
-
-          </div><!-- /#con-subpanel-pre -->
-
           <!-- ── SUB-PANEL: TX-RX Tasks ────────────────────────────── -->
-          <div id="con-subpanel-txrx" class="con-subpanel" style="display:none">
+          <div id="con-subpanel-txrx" class="con-subpanel">
 
             <div id="contxrx-error" role="alert" class="con-error-msg" style="display:none"></div>
 
@@ -924,6 +600,12 @@
                   <button id="btn-contxrx-clear-filter" class="btn-secondary">Clear Filters</button>
                 </div>
               </div>
+              <label class="acc-toggle">
+                <input type="checkbox" id="contxrx-only-open" /> Not invoiced yet (Contractor Invoice # is blank)
+              </label>
+              <label class="acc-toggle">
+                <input type="checkbox" id="contxrx-only-accepted" /> Accepted only (Acceptance Week is filled)
+              </label>
 
               <div class="poc-stats-row fin-stats-row">
                 <div class="poc-stat-box fin-stat-red">
@@ -1446,9 +1128,7 @@
 
   <!-- App scripts -->
   <script src="poc-app.js"></script>
-  <script src="tsr-app.js"></script>
   <script src="tsr-validation-app.js"></script>
-  <script src="tsr-order-app.js"></script>
   <script src="tsr-core.js"></script>
   <script src="tsr-planner-app.js"></script>
   <script src="tsr-newpo-app.js"></script>
@@ -1472,9 +1152,7 @@
 
       const tabLabels = {
         poc:        'POC Invoice Prep',
-        tsr:        'TSR Sub Prep',
         tsrval:     'TSR Sub Validation',
-        tsrorder:   'TSR Sub Order',
         tsrplan:    'TSR Planner',
         tsrrecv:    'TSR Receiving',
         contractor: 'Contractor Invoices',
